@@ -9,30 +9,13 @@ namespace plx {
 constexpr size_t kMaxPath = 4096;
 constexpr size_t kMaxRanges = 32;
 constexpr size_t kAltStackSize = 256 * 1024;
-constexpr size_t kMaxShmSlots = 256;
 
 struct AddrRange {
     uint64_t start;
     uint64_t end;
 };
 
-struct ShmSlot {
-    uint32_t used;
-    int32_t key;
-    int32_t shmid;
-    uint32_t mode;
-    uint32_t uid;
-    uint32_t gid;
-    uint32_t marked_rm;
-    uint32_t nattch;
-    uint64_t size;
-};
-
-struct ShmTable {
-    std::atomic<uint32_t> lock;
-    int32_t next_id;
-    ShmSlot slots[kMaxShmSlots];
-};
+struct ShmTable;
 
 struct PlxState {
     char rootfs[kMaxPath];

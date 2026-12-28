@@ -614,6 +614,9 @@ long dispatch_syscall(ucontext_t* uc) {
             return raw_syscall5(__NR_prctl, a0, a1, a2, a3, a4);
 
         // ---- SysV SHM ----
+        case __NR_exit_group:
+            sysvshm_detach_all();
+            return raw_syscall1(__NR_exit_group, a0);
         case __NR_shmget: return sys_shmget(static_cast<int>(a0), static_cast<size_t>(a1), static_cast<int>(a2));
         case __NR_shmat: return sys_shmat(static_cast<int>(a0), reinterpret_cast<const void*>(a1), static_cast<int>(a2));
         case __NR_shmdt: return sys_shmdt(reinterpret_cast<const void*>(a0));

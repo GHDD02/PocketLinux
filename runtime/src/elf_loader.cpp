@@ -12,6 +12,7 @@
 #include "path.hpp"
 #include "rt_util.hpp"
 #include "state.hpp"
+#include "sysvshm.hpp"
 
 namespace plx {
 
@@ -696,6 +697,7 @@ int load_and_exec(int dirfd,
 
     // Point of no return when replacing an existing guest image (uc != nullptr).
     if (uc != nullptr) {
+        sysvshm_detach_all();
         close_cloexec_fds(main_fd, interp_fd, g_state.log_fd);
         reset_signals_for_exec();
         uint64_t cur_sp = reinterpret_cast<uint64_t>(&main_fd);

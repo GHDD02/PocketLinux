@@ -95,6 +95,7 @@ int main(int argc, char** argv, char** envp) {
     const char* log_arg = nullptr;
     bool probe = false, inherit_env = false;
     int prog_idx = -1;
+    int shm_table_fd = -1;
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--") == 0) {
@@ -108,6 +109,11 @@ int main(int argc, char** argv, char** envp) {
             plx::g_state.fakeroot = (atoi(argv[++i]) != 0);
         } else if (strcmp(argv[i], "--log") == 0 && i + 1 < argc) {
             log_arg = argv[++i];
+        } else if (strcmp(argv[i], "--shm-table-fd") == 0 && i + 1 < argc) {
+            char* end = nullptr;
+            long fd = strtol(argv[++i], &end, 10);
+            if (*end || fd < 3 || fd > INT_MAX) return 2;
+            shm_table_fd = static_cast<int>(fd);
         } else if (strcmp(argv[i], "--inherit-env") == 0) {
             inherit_env = true;
         } else if (strcmp(argv[i], "-v") == 0) {
@@ -161,7 +167,11 @@ int main(int argc, char** argv, char** envp) {
     }
 
     // Ensure basic guest dirs and chdir into rootfs.
-    plx::sysvshm_init();
+    if (!plx::sysvshm_init(shm_table_fd)) {
+        fprintf(stderr, "[plx] failed to map the SysV shared memory table\n");
+        return 1;
+    }
+    if (shm_table_fd >= 0) close(shm_table_fd);
     if (chdir(plx::g_state.rootfs) != 0) {
         fprintf(stderr, "[plx] chdir(%s) failed: %s\n", plx::g_state.rootfs, strerror(errno));
         return 1;

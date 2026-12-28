@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "../driver/common/sound.hpp"
+#include "../runtime/src/sysvshm.hpp"
 #include "link_server.hpp"
 #include "wl_server.hpp"
 
@@ -128,6 +129,7 @@ pid_t spawn_guest(const std::string& runtime,
                   const std::string& phone,
                   const std::string& log_path,
                   int dpi,
+                  int shm_table_fd,
                   bool gpu_enabled,
                   const std::vector<std::string>& guest_cmd) {
     pid_t pid = fork();
@@ -163,6 +165,11 @@ pid_t spawn_guest(const std::string& runtime,
         std::vector<std::string> args;
         args.push_back(runtime);
         args.push_back("--inherit-env"); // clearenv() above limits this to guest variables.
+        if (shm_table_fd >= 0) {
+            if (fcntl(shm_table_fd, F_SETFD, 0) < 0) _exit(127);
+            args.push_back("--shm-table-fd");
+            args.push_back(std::to_string(shm_table_fd));
+        }
         args.push_back("--root");
         args.push_back(root);
         if (!phone.empty()) {
@@ -267,6 +274,11 @@ int main(int argc, char** argv) {
     mkdir_p(root + "/dev/shm", 01777);
     write_resolv_conf(root, dns);
 
+    // Separate launches (e.g. the desktop and an Android-opened application)
+    // still belong to the same guest IPC namespace. Only the guest inherits this fd.
+    int shm_table_fd = plx_disp::create_memfd("plx-ipc", sizeof(plx::ShmTable));
+    if (shm_table_fd < 0) perror("[host] SysV table unavailable, using per-process tables");
+
     // Provision sparse shared memory file for libpntsound.so / ALSA pocket plugin.
     std::string sound_shm_path = root + "/run/pocket/sound.shm";
     int sound_fd = open(sound_shm_path.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
@@ -320,7 +332,7 @@ int main(int argc, char** argv) {
     cb.on_focus = [&]() { wl.on_focus(); };
     cb.on_spawn = [&](const std::string& cmd) {
         if (!cmd.empty()) {
-            spawn_guest(runtime, root, phone, log_path, dpi, gpu_enabled, {"/bin/sh", "-c", cmd});
+            spawn_guest(runtime, root, phone, log_path, dpi, shm_table_fd, gpu_enabled, {"/bin/sh", "-c", cmd});
         }
     };
     cb.on_dns = [&](const std::string& dns_csv) {
@@ -348,7 +360,7 @@ int main(int argc, char** argv) {
         spawn_vulkan_daemon(vulkan_bin, vk_sock_path, gpu_enabled, vk_pid);
     }
 
-    pid_t guest_pid = spawn_guest(runtime, root, phone, log_path, dpi, gpu_enabled, guest_cmd);
+    pid_t guest_pid = spawn_guest(runtime, root, phone, log_path, dpi, shm_table_fd, gpu_enabled, guest_cmd);
     if (guest_pid < 0) {
         if (vk_pid > 0) {
             kill(vk_pid, SIGTERM);
@@ -464,6 +476,7 @@ int main(int argc, char** argv) {
         sound_fd = -1;
     }
     unlink(sound_shm_path.c_str());
+    if (shm_table_fd >= 0) close(shm_table_fd);
 
     link.send_ended(false);
     wl.stop();

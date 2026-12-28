@@ -107,8 +107,9 @@ assert 'user.plx.stat' not in os.listxattr(sys.argv[1])
 assert os.stat(sys.argv[1]).st_mode & 0o777 == 0o400
 PYTHON
 
-echo "=== [5/8] SysV SHM across fork ==="
+echo "=== [5/8] SysV SHM across fork, desktop launches and independent sessions ==="
 "$PLX" --root "$RFS" -- /tests/test_sysvshm
+python3 "$ROOT/tests/stage1/test_session_shm.py" "$BUILD" "$RFS"
 
 echo "=== [6/8] SIGSYS & nested seccomp guard ==="
 "$PLX" --root "$RFS" -- /tests/test_guard

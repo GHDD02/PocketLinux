@@ -257,6 +257,7 @@ void install_seccomp_and_signals() {
 #endif
         __NR_prctl,
 
+        __NR_exit_group,
         __NR_shmget,
         __NR_shmat,
         __NR_shmdt,
