@@ -2,8 +2,8 @@
 # Use a trusted Debian 13 image for the host CPU. Never modify an installed rootfs.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-if [[ $# != 2 || ! "$2" =~ ^[0-9a-f]{64}$ ]]; then
-  echo "Usage: $0 ROOTFS_ARCHIVE SHA256" >&2
+if [[ $# -lt 2 || $# -gt 3 || ! "$2" =~ ^[0-9a-f]{64}$ || ( $# == 3 && "$3" != --online ) ]]; then
+  echo "Usage: $0 ROOTFS_ARCHIVE SHA256 [--online]" >&2
   exit 2
 fi
 printf '%s  %s\n' "$2" "$1" | sha256sum --check
@@ -39,7 +39,28 @@ dpkg-query -W bash libc6 apt
 export DEBIAN_FRONTEND=noninteractive
 dir="$(mktemp -d /tmp/plx-apt.XXXXXXXX)"
 cd "$dir"
-mkdir -p sources.d pkg/DEBIAN pkg/usr/share/plx-smoke
+umask 0022
+mkdir -p sources.d pkg/DEBIAN pkg/usr/share/plx-smoke pkg/usr/bin pkg/etc
+echo "default" > pkg/etc/plx-smoke.conf
+echo "/etc/plx-smoke.conf" > pkg/DEBIAN/conffiles
+cat >pkg/DEBIAN/postinst <<'POSTINST'
+#!/bin/sh
+set -eu
+test "$1" = configure
+cat /usr/share/plx-smoke/version > /var/lib/plx-smoke-installed
+POSTINST
+cat >pkg/DEBIAN/postrm <<'POSTRM'
+#!/bin/sh
+set -eu
+if [ "$1" = purge ]; then rm -f /var/lib/plx-smoke-installed; fi
+POSTRM
+chmod 0755 pkg/DEBIAN/postinst pkg/DEBIAN/postrm
+ln -s /usr/share/plx-smoke/version pkg/usr/share/plx-smoke/current
+cat >pkg/usr/bin/plx-smoke <<'COMMAND'
+#!/bin/sh
+cat /usr/share/plx-smoke/current
+COMMAND
+chmod 0755 pkg/usr/bin/plx-smoke
 touch sources.list
 chmod 755 pkg/DEBIAN
 apt_local() {
@@ -59,9 +80,57 @@ CONTROL
   apt_local install "$dir/test-$version.deb"
   test "$(dpkg-query -W -f='${Version}' plx-smoke)" = "$version"
   test "$(cat /usr/share/plx-smoke/version)" = "$version"
+  test "$(cat /var/lib/plx-smoke-installed)" = "$version"
+  test "$(stat -c '%u:%g:%a' /usr/bin/plx-smoke)" = "0:0:755"
+  test "$(/usr/bin/plx-smoke)" = "$version"
+  if [[ "$version" = 1.0 ]]; then
+    test "$(cat /etc/plx-smoke.conf)" = default
+    echo personal > /etc/plx-smoke.conf
+  fi
+  test "$(cat /etc/plx-smoke.conf)" = personal
 done
-apt_local purge plx-smoke
+apt_local remove plx-smoke
+test ! -e /usr/bin/plx-smoke
+test ! -L /usr/share/plx-smoke/current
 test ! -e /usr/share/plx-smoke/version
+test "$(cat /etc/plx-smoke.conf)" = personal
+apt_local purge plx-smoke
+test ! -e /etc/plx-smoke.conf
+test ! -e /var/lib/plx-smoke-installed
+test -z "$(dpkg --audit)"
 apt_local check
 echo DEBIAN13_APT_PASS
 GUEST
+
+# Only this opt-in test needs a mirror. Supply DNS to the disposable guest and
+# a CA bundle if the minimal image lacks one. Do not copy the host environment.
+if [[ "${3:-}" == --online ]]; then
+  cp --remove-destination /etc/resolv.conf "$RFS/etc/resolv.conf"
+  if [[ ! -s "$RFS/etc/ssl/certs/ca-certificates.crt" ]]; then
+    mkdir -p "$RFS/etc/ssl/certs"
+    cp --remove-destination /etc/ssl/certs/ca-certificates.crt "$RFS/etc/ssl/certs/ca-certificates.crt"
+  fi
+  env -i HOME=/root USER=root LOGNAME=root LANG=C.UTF-8 \
+    PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt https_proxy="${PLX_TEST_HTTPS_PROXY:-}" \
+    "$BUILD/pocketlinux" --root "$RFS" --inherit-env -- /bin/bash -eu -s <<'MIRROR'
+export DEBIAN_FRONTEND=noninteractive
+dir="$(mktemp -d /tmp/plx-mirror.XXXXXXXX)"
+mkdir "$dir/sources.d"
+echo 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://deb.debian.org/debian trixie main' >"$dir/sources.list"
+apt_mirror() {
+  apt-get -o APT::Sandbox::User=root -o Dpkg::Use-Pty=0 \
+    -o Dir::Etc::sourcelist="$dir/sources.list" -o Dir::Etc::sourceparts="$dir/sources.d" \
+    -o Acquire::Languages=none -o Acquire::Retries=2 -o Acquire::https::Timeout=15 -y "$@"
+}
+test ! -e /usr/bin/hello
+apt_mirror update --error-on=any
+apt_mirror install --no-install-recommends hello
+test "$(LC_ALL=C /usr/bin/hello)" = "Hello, world!"
+dpkg-query -W hello
+apt_mirror purge hello
+test ! -e /usr/bin/hello
+apt_mirror check
+echo DEBIAN13_MIRROR_PASS
+MIRROR
+fi

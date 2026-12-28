@@ -35,5 +35,7 @@ jobs:
         run: |
           curl -fsSL --retry 3 https://github.com/GHDD02/PocketLinux/releases/download/v0.4.0/debian13-arm64-labwc.tar.zst \
             -o "$RUNNER_TEMP/debian.tar.zst"
+          options=()
+          if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then options+=(--online); fi
           ./scripts/test_debian13.sh "$RUNNER_TEMP/debian.tar.zst" \
-            2960dc06fdbc88f596c8c41a740d4af936c10f7764b6d07e1d86ae220eb1fea1
+            2960dc06fdbc88f596c8c41a740d4af936c10f7764b6d07e1d86ae220eb1fea1 "${options[@]}"

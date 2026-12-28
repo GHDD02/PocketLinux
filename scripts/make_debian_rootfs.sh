@@ -8,7 +8,7 @@ OUT_DIR="${OUT_DIR:-$ROOT/build-rootfs}"
 WORK="$OUT_DIR/work"
 IMG="$OUT_DIR/debian13-arm64-labwc.tar.zst"
 MANIFEST="$OUT_DIR/manifest.json"
-MIRROR="${DEBIAN_MIRROR:-http://deb.debian.org/debian}"
+MIRROR="${DEBIAN_MIRROR:-https://deb.debian.org/debian}"
 SUITE="${DEBIAN_SUITE:-trixie}"
 
 for tool in mmdebstrap zstd sha256sum; do
