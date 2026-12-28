@@ -1,63 +1,51 @@
 # PocketLinux
 
-**Run Debian 13 (Trixie) ARM64 with Labwc (Wayland) + Xwayland natively on Android — no root, no VM, no `ptrace` (`PRoot`).**
+PocketLinux runs an ARM64 Debian 13 (Trixie) userspace on the Android Linux kernel. The project adapts the Android interface and device bridges from [PocketNT v0.2.5](https://github.com/everettjf/PocketNT/releases/tag/v0.2.5). No Android root access is required.
 
-PocketLinux is a fork and modernization of [everettjf/PocketNT v0.2.5](https://github.com/everettjf/PocketNT/releases/tag/v0.2.5) (GPL-3.0). Instead of emulating Windows NT, PocketLinux uses a lightweight user-space Linux runtime (`libpocketlinux.so`) combining selective `seccomp`-BPF, a freestanding `SIGSYS` handler, a user-space ELF64/`#!` loader, `fakeroot` over `user.plx.stat` xattrs, and SysV SHM emulation — plus a minimal Wayland compositor bridge (`libpocketlinux_host.so`) wired to PocketNT's battle-tested Android shell.
+This development branch starts from [PocketLinux v0.4.0](https://github.com/GHDD02/PocketLinux/releases/tag/v0.4.0). Changes here apply to builds from this branch. Existing release APKs retain their original installer and update behavior.
 
-## Key Features (v0.4.0)
+## Install on Android
 
-- **Selective `seccomp`-BPF + User-Space ELF Loader (`libpocketlinux.so`):** Hot-path syscalls (`read`, `write`, `futex`, `epoll_*`, `mmap`, `clock_gettime`) execute directly on the Android Linux kernel with near-zero overhead. Supports 4 KB and 16 KB page sizes dynamically (`AT_PAGESZ`), handles `rseq` cleanly, converts `vfork`/`clone3`/`clone(CLONE_VM|CLONE_VFORK)` to COW fork, and supports nested `#!` scripts, `fakeroot`, `/proc/self/exe`, long `AF_UNIX` paths, `inotify_add_watch`, and SysV SHM.
-- **Wayland Display Bridge (`libpocketlinux_host.so`):** Connects unmodified Debian `labwc` (`wlroots`, `WLR_BACKENDS=wayland`, `WLR_RENDERER=pixman`) to Android `PanelView` over PocketNT's `memfd` (`XRGB8888`) zero-conversion protocol. Includes embedded `us,ru` XKB keymap, bidirectional UTF-8 clipboard, pointer/wheel/relative pointer/constraints, SSD decoration, idle inhibit, dynamic resize, live DNS sync, and `/run/pocket/control.sock` for `xdg-open`, audio, and GPU wake.
-- **Audio (`libasound_module_pcm_pocket.so` → `libpntsound.so`):** Zero-`libstdc++` ALSA external PCM plugin (`S16_LE` / `FLOAT_LE`, 48 kHz stereo) talking over sparse `/run/pocket/sound.shm` to Android's AAudio mixer daemon.
-- **Hardware Vulkan ICD + Mesa Zink (`libvulkan_pocket.so` → `libpntvk.so`):** Clean-room Linux Vulkan ICD over `SOCK_SEQPACKET` + `SCM_RIGHTS` `memfd` ring with multi-client `libpntvk.so --listen` daemon (API 29+), `/usr/share/vulkan/icd.d/pocket_icd.aarch64.json`, `/usr/local/bin/plx-zink` OpenGL-over-Vulkan launcher, optional `POCKETLINUX_ZINK=1` session flag, and automatic CPU fallback (`pixman`/`llvmpipe`) when GPU probing fails or is disabled.
-- **One-Tap Debian 13 Download & Streaming Extractor (`libplxsetup.so`):** Downloads `manifest.json` + `debian13-arm64-labwc.tar.zst` directly from GitHub Releases with progress and SHA-256 verification, and extracts `.tar.zst` (vendored Zstandard v1.5.7 decoder), `.tar.gz`, and `.tar` archives with `user.plx.stat` xattr preservation.
-- **Android 10–16+ Compatibility:** `minSdkVersion=26` (runtime API 29+), `targetSdkVersion=36`, built without Gradle (`aapt2` + `javac` + `d8` + `check_api.py` + `apksigner`).
-- **Low Process Count:** Designed to stay well below Android 12+'s 32-process Phantom Process Killer limit (`labwc` + `waybar` + `dbus-daemon` + `pocketlinux-host`).
+Use an ARM64 device running Android 10 or later. For a side-by-side test, install **PocketLinux Test** (`com.pocketlinux.app.test`). It has a separate data directory. Uninstalling an app deletes its private Debian files.
 
-## Install
+1. Open the app and tap **Скачать Debian 13**. The app checks the suite, architecture, filename, size and SHA-256 from the [release manifest](https://github.com/GHDD02/PocketLinux/releases/latest/download/manifest.json).
+2. For manual installation, choose the PocketLinux `debian13-arm64-labwc.tar.zst` archive with **Выбрать архив**. The installer expects the ARM64 shell, dynamic loader and `/usr/local/bin/pocketlinux-session`. Only use trusted archives.
+3. Save your work and back up important data before reinstalling. The desktop stops when you confirm. Reinstallation keeps `/root` and all of `/home`. Packages and files elsewhere, including `/etc`, are replaced. When names conflict, the previous file keeps its path and the new default gets a `.plx-dist` suffix, numbered if needed.
+4. If an upgrade is interrupted, restart the app to resume it. Keep both `rootfs` and `rootfs.old` until recovery finishes. The app only cleans up `rootfs.retired` after migration succeeds.
 
-1. Download `PocketLinux.apk` from [GitHub Releases](https://github.com/GHDD02/PocketLinux/releases) and install on an ARM64 Android 10+ device:
-   ```bash
-   adb install -r PocketLinux.apk
-   ```
-2. Open **PocketLinux** and tap **«Скачать Debian 13»** for one-tap download and SHA-256-verified installation from GitHub Releases.
-   Alternatively, push `debian13-arm64-labwc.tar.zst` manually via ADB and tap **«Установить rootfs»**:
-   ```bash
-   adb push debian13-arm64-labwc.tar.zst \
-     /sdcard/Android/data/com.pocketlinux.app/files/rootfs.tar.zst
-   ```
-3. To run an OpenGL application via Mesa Zink over Vulkan:
-   ```bash
-   plx-zink glxgears
-   ```
+Desktop sessions use `HOME=/root`. With Android storage permission, Debian programs can access shared files at `/mnt/phone`. See [SECURITY.md](SECURITY.md) before enabling this.
 
-## Build Locally
+## Runtime and verification
 
-Requirements: Linux x86_64/arm64, OpenJDK 21, CMake, Ninja, `zip`, `libwayland-dev`, `libxkbcommon-dev`, `libasound2-dev`, `zstd`, Android SDK (`platforms;android-36`, `build-tools;35.0.0`, `ndk;29.0.14206865`).
+- `libpocketlinux.so` loads ELF64 binaries and scripts. It translates selected system calls through seccomp and SIGSYS, maps guest paths, and implements fakeroot metadata and SysV shared memory. The standalone command uses a minimal Debian environment. The display host clears its environment, sets session variables and passes `--inherit-env`.
+- `libpocketlinux_host.so` connects Labwc to Android using a Wayland bridge and a shared framebuffer. Labwc uses the Pixman CPU renderer. The ALSA plugin transfers audio to the Android AAudio daemon.
+- **Experimental Vulkan** supports a subset of ICD operations. The probe and triangle test do not establish full Mesa Zink support. Running arbitrary OpenGL applications through Zink still needs additional Vulkan commands and device tests.
+- The [ARM64 workflow](.github/workflows/test-debian.yml) runs a native Linux console, checks installer recovery and exercises offline APT with the v0.4.0 image. Host tests use stand-ins for the Android display, sound and GPU endpoints. Real Android startup, 16 KiB devices, interactive display and hardware acceleration require separate device tests.
+- The ELF layout check examines loadable segments against 16 KiB boundaries. It does not execute programs on a 16 KiB kernel.
+
+## Build and test
+
+Use Linux x86_64 or ARM64, a JDK 21, CMake, Ninja, GCC/G++, Python 3, `zip`, `zlib1g-dev`, `libwayland-dev`, `libxkbcommon-dev`, `libasound2-dev` and `zstd`. Android builds use SDK platform 36, Build-Tools 35.0.0 and NDK 29.0.14206865. Set `ANDROID_HOME` and `ANDROID_NDK_HOME`. The build uses `~/.android/debug.keystore` by default.
 
 ```bash
-# Run Stage 1–4 host verification suites
+./scripts/test_app.sh
 ./scripts/test_stage1.sh
 ./scripts/test_stage2.sh
 ./scripts/test_stage3.sh
 ./scripts/test_stage4.sh
 
-# Build all 6 ARM64 native binaries and signed APK
-./scripts/build_apk.sh
-# Output: build-apk/PocketLinux.apk
+# Use a trusted Debian 13 archive matching the Linux host CPU.
+./scripts/test_debian13.sh "$ARCHIVE" "$SHA256"
 
-# Build Debian 13 (Trixie) ARM64 rootfs archive (requires mmdebstrap, zstd)
-./scripts/make_debian_rootfs.sh
-# Output: build-rootfs/debian13-arm64-labwc.tar.zst
+# Side-by-side debug APK, saved as build-apk/PocketLinux.apk.
+POCKETLINUX_APP_ID=com.pocketlinux.app.test ./scripts/build_apk.sh
+# With an authorized ARM64 Android device connected, install and probe the APK.
+./scripts/test_adb_stage1.sh
 ```
 
-## Roadmap
+The Debian test extracts into a temporary directory, builds a small local package, installs it, upgrades it, purges it and checks package consistency. It uses empty APT sources. Access to Debian mirrors and online updates need separate verification.
 
-- [x] **Stage 0:** PocketNT v0.2.5 fork, cleanup, Gradle-free APK build & API 29+ check
-- [x] **Stage 1:** `libpocketlinux.so` (selective `seccomp`, ELF64/`#!` loader, `fakeroot`, SysV SHM, `rseq`, `vfork`/`clone3`)
-- [x] **Stage 2:** `libpocketlinux_host.so` Wayland bridge (US+RU XKB, clipboard, resize, `xdg-open`), `libplxsetup.so` extractor, `Setup.java` UI, `make_debian_rootfs.sh`, GitHub Actions CI & Releases
-- [x] **Stage 3:** Audio (`libasound_module_pcm_pocket.so` → `libpntsound.so` AAudio mixer), live DNS sync, one-tap Debian 13 download
-- [x] **Stage 4:** Hardware GPU acceleration (`libvulkan_pocket.so` → `libpntvk.so` + Mesa Zink + automatic CPU fallback)
+To build the ARM64 filesystem with `mmdebstrap` and Zstandard, see [the rootfs workflow](.github/workflows/build-rootfs.yml) and [the build script](scripts/make_debian_rootfs.sh).
 
 ## License & Attribution
 

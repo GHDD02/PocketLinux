@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Preserve `/root` and `/home` during Debian reinstallation, recover interrupted transfers and validate ARM64 images before switching.
+- Check PocketLinux release metadata, APK hashes, package names and versions. Send users to the PocketLinux issue tracker.
+- Remove obsolete Windows installation resources and Direct3D sources. Add a distinct PocketLinux Test application label.
+- Give standalone Debian sessions a clean login environment and build the native Linux ARM64 runner as a static PIE.
+- Test Java installer recovery, ELF layout, static and dynamic glibc programs, and offline APT install, upgrade and removal on the published ARM64 filesystem.
+
 ## v0.4.0 — Stage 4 (Hardware Vulkan GPU Bridge + Mesa Zink)
 
 - Added multi-client `--listen <unix_sock_path>` mode (`SOCK_SEQPACKET` + per-client `SCM_RIGHTS` `memfd` ring) to `driver/vulkan/main.cpp` (`libpntvk.so`) and lowered its Android NDK target from API 33 to API 29 (`Android 10–16+`).
