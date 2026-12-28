@@ -7,6 +7,7 @@
 #include <string.h>
 #include <sys/auxv.h>
 #include <sys/mman.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 
@@ -73,6 +74,10 @@ void unregister_host_rseq() {
 }  // namespace
 
 int main(int argc, char** argv, char** envp) {
+    // Snapshot once before any guest threads start. Never toggle the mask during open().
+    mode_t inherited = umask(0777);
+    umask(inherited);
+    plx::g_state.creation_mask.store(inherited, std::memory_order_relaxed);
     plx::g_state.fakeroot = true;
     plx::g_state.log_fd = -1;
     plx::g_state.page_size = getauxval(AT_PAGESZ);

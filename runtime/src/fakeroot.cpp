@@ -13,6 +13,24 @@ namespace plx {
 
 namespace {
 
+void proc_fd(int fd, char (&path)[64]) {
+    char num[24];
+    rt_u64_to_dec(static_cast<uint64_t>(fd), num, sizeof(num));
+    rt_str_copy(path, sizeof(path), "/proc/self/fd/");
+    rt_str_append(path, sizeof(path), num);
+}
+
+bool private_fd(int fd) {
+    if (fd < 0) return false;
+    char link[64], target[kMaxPath];
+    proc_fd(fd, link);
+    long n = raw_syscall4(__NR_readlinkat, AT_FDCWD, reinterpret_cast<long>(link),
+                          reinterpret_cast<long>(target), sizeof(target) - 1);
+    if (n <= 0) return false;
+    target[n] = '\0';
+    return is_inside_rootfs(target);
+}
+
 bool read_xattr(const char* host_path, int fd, bool nofollow, PlxStatXattr& out) {
     long r;
     if (host_path) {
@@ -28,6 +46,13 @@ bool read_xattr(const char* host_path, int fd, bool nofollow, PlxStatXattr& out)
                          reinterpret_cast<long>(kPlxStatXattr),
                          reinterpret_cast<long>(&out),
                          sizeof(out));
+        // O_PATH descriptors support stat but reject fgetxattr with EBADF.
+        if (r == -EBADF) {
+            char link[64];
+            proc_fd(fd, link);
+            r = raw_syscall4(__NR_getxattr, reinterpret_cast<long>(link),
+                             reinterpret_cast<long>(kPlxStatXattr), reinterpret_cast<long>(&out), sizeof(out));
+        }
     } else {
         return false;
     }
@@ -74,23 +99,55 @@ void ignore_enotsup(long& r) {
     if (r == -ENOTSUP || r == -EOPNOTSUPP || r == -EACCES || r == -EPERM) r = 0;
 }
 
+// Host files must stay writable by the app. Keep the requested guest permissions
+// and effective IDs on the new inode, including when a package creates a read-only file.
+long record_creation(const char* path, int fd, uint32_t type, uint32_t mode) {
+    PlxStatXattr x{kPlxStatMagic, g_state.veuid, g_state.vegid, type | mode};
+    long r = write_xattr(path, fd, path != nullptr, x);
+    ignore_enotsup(r);
+    return r;
+}
+
+uint32_t creation_mode(uint32_t mode) {
+    return (mode & 07777u) & ~g_state.creation_mask.load(std::memory_order_relaxed);
+}
+
 }  // namespace
+
+long fakeroot_open(const char* host, int flags, uint32_t requested) {
+    uint32_t mode = creation_mode(requested);
+    uint32_t physical = safe_host_mode(S_IFREG, mode);
+    bool temporary = (flags & O_TMPFILE) == O_TMPFILE;
+    // A successful O_CREAT alone does not say whether we created the inode.
+    // Never change metadata when reopening an existing file, even with O_TRUNC.
+    int first = temporary ? flags : (flags | O_EXCL);
+    long fd = raw_syscall4(__NR_openat, AT_FDCWD, reinterpret_cast<long>(host), first, physical);
+    if (fd == -EEXIST && !temporary && !(flags & O_EXCL))
+        return raw_syscall4(__NR_openat, AT_FDCWD, reinterpret_cast<long>(host), flags & ~O_CREAT, 0);
+    if (fd < 0) return fd;
+    if (g_state.creation_mask.load(std::memory_order_relaxed) & 0600)
+        raw_syscall2(__NR_fchmod, fd, physical);
+    long rc = record_creation(nullptr, static_cast<int>(fd), S_IFREG, mode);
+    if (rc < 0) {
+        raw_syscall1(__NR_close, fd);
+        return rc;
+    }
+    return fd;
+}
+
+long fakeroot_mkdir(const char* host, uint32_t requested) {
+    uint32_t mode = creation_mode(requested);
+    uint32_t physical = safe_host_mode(S_IFDIR, mode);
+    long r = raw_syscall3(__NR_mkdirat, AT_FDCWD, reinterpret_cast<long>(host), physical);
+    if (r < 0) return r;
+    if (g_state.creation_mask.load(std::memory_order_relaxed) & 0700)
+        raw_syscall3(__NR_fchmodat, AT_FDCWD, reinterpret_cast<long>(host), physical);
+    return record_creation(host, -1, S_IFDIR, mode);
+}
 
 void fakeroot_patch_kstat(const char* host_path, int fd, bool is_lstat, KernelStat* st) {
     if (!g_state.fakeroot || !st) return;
-    if (host_path && !is_inside_rootfs(host_path)) return;
-    if (!host_path && fd >= 0) {
-        char link_path[64], target[kMaxPath], num[24];
-        rt_u64_to_dec(static_cast<uint64_t>(fd), num, sizeof(num));
-        link_path[0] = '\0';
-        rt_str_append(link_path, sizeof(link_path), "/proc/self/fd/");
-        rt_str_append(link_path, sizeof(link_path), num);
-        long lr = raw_syscall4(__NR_readlinkat, AT_FDCWD, reinterpret_cast<long>(link_path),
-                               reinterpret_cast<long>(target), sizeof(target) - 1);
-        if (lr <= 0) return;
-        target[lr] = '\0';
-        if (!is_inside_rootfs(target)) return;
-    }
+    if (host_path ? !is_inside_rootfs(host_path) : !private_fd(fd)) return;
 
     PlxStatXattr x{};
     if (read_xattr(host_path, fd, is_lstat, x)) {
@@ -105,19 +162,7 @@ void fakeroot_patch_kstat(const char* host_path, int fd, bool is_lstat, KernelSt
 
 void fakeroot_patch_statx(const char* host_path, int fd, bool nofollow, KernelStatx* stx) {
     if (!g_state.fakeroot || !stx) return;
-    if (host_path && !is_inside_rootfs(host_path)) return;
-    if (!host_path && fd >= 0) {
-        char link_path[64], target[kMaxPath], num[24];
-        rt_u64_to_dec(static_cast<uint64_t>(fd), num, sizeof(num));
-        link_path[0] = '\0';
-        rt_str_append(link_path, sizeof(link_path), "/proc/self/fd/");
-        rt_str_append(link_path, sizeof(link_path), num);
-        long lr = raw_syscall4(__NR_readlinkat, AT_FDCWD, reinterpret_cast<long>(link_path),
-                               reinterpret_cast<long>(target), sizeof(target) - 1);
-        if (lr <= 0) return;
-        target[lr] = '\0';
-        if (!is_inside_rootfs(target)) return;
-    }
+    if (host_path ? !is_inside_rootfs(host_path) : !private_fd(fd)) return;
 
     PlxStatXattr x{};
     if (read_xattr(host_path, fd, nofollow, x)) {
@@ -160,7 +205,7 @@ long sys_fakeroot_fchmodat(int dirfd, const char* guest_path, uint32_t mode, int
 }
 
 long sys_fakeroot_fchmod(int fd, uint32_t mode) {
-    if (!g_state.fakeroot) return raw_syscall2(__NR_fchmod, fd, mode & 07777u);
+    if (!g_state.fakeroot || !private_fd(fd)) return raw_syscall2(__NR_fchmod, fd, mode & 07777u);
     KernelStat st{};
     if (!get_base_stat(nullptr, fd, false, st)) return -EBADF;
     PlxStatXattr x{};
@@ -179,6 +224,10 @@ long sys_fakeroot_fchmod(int fd, uint32_t mode) {
 }
 
 long sys_fakeroot_fchownat(int dirfd, const char* guest_path, uint32_t uid, uint32_t gid, int flags) {
+    if ((flags & AT_EMPTY_PATH) && guest_path && !*guest_path) {
+        if (dirfd == AT_FDCWD) guest_path = ".";
+        else return sys_fakeroot_fchown(dirfd, uid, gid, true);
+    }
     bool nofollow = (flags & AT_SYMLINK_NOFOLLOW) != 0;
     char host[kMaxPath];
     bool pass = false;
@@ -202,10 +251,11 @@ long sys_fakeroot_fchownat(int dirfd, const char* guest_path, uint32_t uid, uint
     return r < 0 ? r : 0;
 }
 
-long sys_fakeroot_fchown(int fd, uint32_t uid, uint32_t gid) {
+long sys_fakeroot_fchown(int fd, uint32_t uid, uint32_t gid, bool empty_path) {
     if (!g_state.fakeroot) return 0;
     KernelStat st{};
     if (!get_base_stat(nullptr, fd, false, st)) return -EBADF;
+    if (!private_fd(fd)) return 0;
     PlxStatXattr x{};
     if (!read_xattr(nullptr, fd, false, x)) {
         x.magic = kPlxStatMagic;
@@ -216,6 +266,12 @@ long sys_fakeroot_fchown(int fd, uint32_t uid, uint32_t gid) {
     if (uid != 0xFFFFFFFFu) x.uid = uid;
     if (gid != 0xFFFFFFFFu) x.gid = gid;
     long r = write_xattr(nullptr, fd, false, x);
+    if (r == -EBADF && empty_path && !S_ISLNK(st.st_mode)) {
+        char link[64];
+        proc_fd(fd, link);
+        r = raw_syscall5(__NR_setxattr, reinterpret_cast<long>(link),
+                         reinterpret_cast<long>(kPlxStatXattr), reinterpret_cast<long>(&x), sizeof(x), 0);
+    }
     ignore_enotsup(r);
     return r < 0 ? r : 0;
 }
@@ -237,7 +293,7 @@ long sys_fakeroot_mknodat(int dirfd, const char* guest_path, uint32_t mode, uint
     long fd = raw_syscall4(__NR_openat, AT_FDCWD, reinterpret_cast<long>(host),
                            O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, safe_host_mode(S_IFREG, mode));
     if (fd < 0) return fd;
-    PlxStatXattr x{kPlxStatMagic, g_state.veuid, g_state.vegid, ftype | (mode & 07777u)};
+    PlxStatXattr x{kPlxStatMagic, g_state.veuid, g_state.vegid, ftype | creation_mode(mode)};
     long xr = write_xattr(nullptr, static_cast<int>(fd), false, x);
     ignore_enotsup(xr);
     raw_syscall1(__NR_close, fd);

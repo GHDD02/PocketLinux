@@ -59,6 +59,7 @@ int main(void) {
 #endif
 
     // Verify FIFO creation
+    umask(0007);  // Keep the requested group bits on every build host.
     unlink("/tmp/fk_fifo");
     if (mkfifo("/tmp/fk_fifo", 0660) != 0) { perror("mkfifo"); return 1; }
     if (stat("/tmp/fk_fifo", &st) != 0 || !S_ISFIFO(st.st_mode)) {

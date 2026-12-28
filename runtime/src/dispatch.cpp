@@ -1,5 +1,6 @@
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/inotify.h>
 #include <linux/openat2.h>
 #include <linux/sched.h>
 #include <signal.h>
@@ -25,17 +26,22 @@ constexpr uint64_t kSigBitSys = 1ull << (SIGSYS - 1);
 
 long handle_openat(int dirfd, const char* path, int flags, uint32_t mode) {
     char host[kMaxPath];
-    bool follow = (flags & O_NOFOLLOW) == 0;
+    bool exclusive = (flags & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL);
+    bool follow = !(flags & O_NOFOLLOW) && !exclusive;
     int rc = resolve_path(dirfd, path, host, sizeof(host), follow);
     if (rc < 0) return rc;
-    bool creat = (flags & O_CREAT) != 0;
-    uint32_t host_mode = (g_state.fakeroot && creat) ? (mode | 0600u) : mode;
-    long r = raw_syscall4(__NR_openat, AT_FDCWD, reinterpret_cast<long>(host), flags, host_mode);
-    if (r >= 0 && g_state.fakeroot && creat && is_inside_rootfs(host) &&
-        ((mode & 0600u) != 0600u || (mode & 07000u) != 0u)) {
-        sys_fakeroot_fchmod(static_cast<int>(r), mode);
-    }
-    return r;
+    if (g_state.fakeroot && is_inside_rootfs(host) && !(flags & O_PATH) &&
+        ((flags & O_CREAT) || (flags & O_TMPFILE) == O_TMPFILE))
+        return fakeroot_open(host, flags, mode);
+    return raw_syscall4(__NR_openat, AT_FDCWD, reinterpret_cast<long>(host), flags, mode);
+}
+
+long handle_mkdirat(int dirfd, const char* path, uint32_t mode) {
+    char host[kMaxPath];
+    int rc = resolve_path(dirfd, path, host, sizeof(host), false);
+    if (rc < 0) return rc;
+    if (g_state.fakeroot && is_inside_rootfs(host)) return fakeroot_mkdir(host, mode);
+    return raw_syscall3(__NR_mkdirat, AT_FDCWD, reinterpret_cast<long>(host), mode);
 }
 
 long handle_newfstatat(int dirfd, const char* path, KernelStat* st, int flags) {
@@ -45,7 +51,7 @@ long handle_newfstatat(int dirfd, const char* path, KernelStat* st, int flags) {
         if (r == 0) fakeroot_patch_kstat(nullptr, dirfd, false, st);
         return r;
     }
-    bool nofollow = (flags & AT_SYMLINK_NOFOLLOW) != 0;
+    bool nofollow = (flags & AT_SYMLINK_NOFOLLOW) && path && *path && path[rt_strlen(path) - 1] != '/';
     char host[kMaxPath];
     int rc = resolve_path(dirfd, path, host, sizeof(host), !nofollow);
     if (rc < 0) return rc;
@@ -62,7 +68,7 @@ long handle_statx(int dirfd, const char* path, int flags, uint32_t mask, KernelS
         if (r == 0) fakeroot_patch_statx(nullptr, dirfd, false, stx);
         return r;
     }
-    bool nofollow = (flags & AT_SYMLINK_NOFOLLOW) != 0;
+    bool nofollow = (flags & AT_SYMLINK_NOFOLLOW) && path && *path && path[rt_strlen(path) - 1] != '/';
     char host[kMaxPath];
     int rc = resolve_path(dirfd, path, host, sizeof(host), !nofollow);
     if (rc < 0) return rc;
@@ -75,6 +81,8 @@ long handle_statx(int dirfd, const char* path, int flags, uint32_t mask, KernelS
 long handle_readlinkat(int dirfd, const char* path, char* buf, size_t bufsiz) {
     if (!path || !buf) return -EFAULT;
     if (bufsiz == 0) return -EINVAL;
+    if (!*path) return raw_syscall4(__NR_readlinkat, dirfd, reinterpret_cast<long>(path),
+                                    reinterpret_cast<long>(buf), static_cast<long>(bufsiz));
 
     // Resolve up to final symlink without following it, capturing virtual path.
     char host[kMaxPath];
@@ -100,22 +108,21 @@ long handle_readlinkat(int dirfd, const char* path, char* buf, size_t bufsiz) {
         return static_cast<long>(l);
     }
 
+    if (rt_strncmp(vpath, "/proc/", 6) != 0)
+        return raw_syscall4(__NR_readlinkat, AT_FDCWD, reinterpret_cast<long>(host),
+                            reinterpret_cast<long>(buf), static_cast<long>(bufsiz));
+
+    // Translate the complete proc target before applying the caller's buffer limit.
+    char target[kMaxPath], guest[kMaxPath];
     long r = raw_syscall4(__NR_readlinkat, AT_FDCWD, reinterpret_cast<long>(host),
-                        reinterpret_cast<long>(buf), static_cast<long>(bufsiz));
-    if (r > 0 && rt_strncmp(vpath, "/proc/", 6) == 0) {
-        char tmp[kMaxPath];
-        size_t copy_n = static_cast<size_t>(r) < sizeof(tmp) - 1 ? static_cast<size_t>(r) : sizeof(tmp) - 1;
-        rt_memcpy(tmp, buf, copy_n);
-        tmp[copy_n] = '\0';
-        char guest[kMaxPath];
-        if (host_to_guest_path(tmp, guest, sizeof(guest)) == 0) {
-            size_t gl = rt_strlen(guest);
-            if (gl > bufsiz) gl = bufsiz;
-            rt_memcpy(buf, guest, gl);
-            return static_cast<long>(gl);
-        }
-    }
-    return r;
+                          reinterpret_cast<long>(target), sizeof(target) - 1);
+    if (r <= 0) return r;
+    target[r] = '\0';
+    const char* result = host_to_guest_path(target, guest, sizeof(guest)) == 0 ? guest : target;
+    size_t n = rt_strlen(result);
+    if (n > bufsiz) n = bufsiz;
+    rt_memcpy(buf, result, n);
+    return static_cast<long>(n);
 }
 
 long handle_chdir(const char* path) {
@@ -272,16 +279,14 @@ long dispatch_syscall(ucontext_t* uc) {
         case __NR_readlinkat:
             return handle_readlinkat(static_cast<int>(a0), reinterpret_cast<const char*>(a1),
                                      reinterpret_cast<char*>(a2), static_cast<size_t>(a3));
-        case __NR_mkdirat: {
-            char host[kMaxPath];
-            int rc = resolve_path(static_cast<int>(a0), reinterpret_cast<const char*>(a1), host, sizeof(host), false);
-            if (rc < 0) return rc;
-            long r = raw_syscall3(__NR_mkdirat, AT_FDCWD, reinterpret_cast<long>(host), a2 | 0700);
-            if (r == 0 && g_state.fakeroot && is_inside_rootfs(host)) {
-                sys_fakeroot_fchmodat(static_cast<int>(a0), reinterpret_cast<const char*>(a1), static_cast<uint32_t>(a2), 0);
-            }
-            return r;
+        case __NR_umask: {
+            long old = raw_syscall1(__NR_umask, a0);
+            if (old >= 0) g_state.creation_mask.store(a0 & 0777, std::memory_order_relaxed);
+            return old;
         }
+        case __NR_mkdirat:
+            return handle_mkdirat(static_cast<int>(a0), reinterpret_cast<const char*>(a1),
+                                  static_cast<uint32_t>(a2));
         case __NR_unlinkat: {
             char host[kMaxPath];
             int rc = resolve_path(static_cast<int>(a0), reinterpret_cast<const char*>(a1), host, sizeof(host), false);
@@ -405,12 +410,8 @@ long dispatch_syscall(ucontext_t* uc) {
                                      reinterpret_cast<char*>(a1), static_cast<size_t>(a2));
 #endif
 #ifdef __NR_mkdir
-        case __NR_mkdir: {
-            char host[kMaxPath];
-            int rc = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a0), host, sizeof(host), false);
-            if (rc < 0) return rc;
-            return raw_syscall3(__NR_mkdirat, AT_FDCWD, reinterpret_cast<long>(host), a1 | 0700);
-        }
+        case __NR_mkdir:
+            return handle_mkdirat(AT_FDCWD, reinterpret_cast<const char*>(a0), static_cast<uint32_t>(a1));
 #endif
 #ifdef __NR_rmdir
         case __NR_rmdir: {
@@ -587,7 +588,8 @@ long dispatch_syscall(ucontext_t* uc) {
 #ifdef __NR_inotify_add_watch
         case __NR_inotify_add_watch: {
             char host[kMaxPath];
-            int rc = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a1), host, sizeof(host), true);
+            int rc = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a1), host, sizeof(host),
+                                  !(a2 & IN_DONT_FOLLOW));
             if (rc < 0) return rc;
             return raw_syscall3(__NR_inotify_add_watch, a0, reinterpret_cast<long>(host), a2);
         }

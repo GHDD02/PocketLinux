@@ -124,6 +124,7 @@ void install_seccomp_and_signals() {
         __NR_faccessat2,
 #endif
         __NR_readlinkat,
+        __NR_umask,
         __NR_mkdirat,
         __NR_unlinkat,
         __NR_renameat,

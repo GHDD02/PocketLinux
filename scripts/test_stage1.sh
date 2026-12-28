@@ -56,7 +56,7 @@ EOF
 chmod +x "$RFS/tests/outer.sh"
 
 # Compile test binaries (dynamic, using guest glibc/ld-linux!)
-for name in test_paths test_fakeroot test_sysvshm test_guard test_bench test_spawn test_libc; do
+for name in test_paths test_fakeroot test_sysvshm test_guard test_bench test_spawn test_libc test_vfs; do
   gcc -O2 -Wall -pthread "$ROOT/tests/stage1/${name}.c" -o "$RFS/tests/${name}"
   # Copy any extra runtime libraries needed by compiled test
   ldd "$RFS/tests/${name}" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i ~ /^\//) print $i}' | while read -r lib; do
@@ -97,6 +97,7 @@ ID_OUT=$("$PLX" --root "$RFS" -- /usr/bin/id)
 echo "  id -> $ID_OUT"
 echo "$ID_OUT" | grep -q "uid=0"
 "$PLX" --root "$RFS" -- /tests/test_fakeroot
+"$PLX" --root "$RFS" -- /tests/test_vfs
 
 echo "=== [5/8] SysV SHM across fork ==="
 "$PLX" --root "$RFS" -- /tests/test_sysvshm

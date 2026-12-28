@@ -65,6 +65,7 @@ struct PlxState {
     uint32_t ngroups;
     uint32_t groups[32];
 
+    std::atomic<uint32_t> creation_mask;
     bool fakeroot;
     bool verbose;
     int log_fd;

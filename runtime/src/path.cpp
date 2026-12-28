@@ -126,6 +126,10 @@ int get_dirfd_vpath(int dirfd, char* vpath_out, size_t cap, bool* host_only) {
         return rt_str_copy(vpath_out, cap, "/") ? 0 : -ENAMETOOLONG;
     }
     if (dirfd < 0) return -EBADF;
+    KernelStat dir{};
+    long stat_rc = raw_syscall2(__NR_fstat, dirfd, reinterpret_cast<long>(&dir));
+    if (stat_rc < 0) return static_cast<int>(stat_rc);
+    if (!S_ISDIR(dir.st_mode)) return -ENOTDIR;
     char link_path[64];
     char num[24];
     rt_u64_to_dec(static_cast<uint64_t>(dirfd), num, sizeof(num));
@@ -202,6 +206,7 @@ int resolve_path(int dirfd,
     char remaining[kMaxPath];
     if (!rt_str_copy(remaining, sizeof(remaining), guest_path)) return -ENAMETOOLONG;
 
+    bool trailing_slash = guest_path[rt_strlen(guest_path) - 1] == '/';
     int depth = 0;
     const char* cur = remaining;
 
@@ -212,13 +217,9 @@ int resolve_path(int dirfd,
         const char* start = cur;
         while (*cur && *cur != '/') ++cur;
         size_t clen = static_cast<size_t>(cur - start);
-        bool has_more = false;
-        for (const char* t = cur; *t; ++t) {
-            if (*t != '/') {
-                has_more = true;
-                break;
-            }
-        }
+        const char* next = cur;
+        while (*next == '/') ++next;
+        bool has_more = *next != '\0';
 
         if (!vpath_push(vpath, vlen, sizeof(vpath), start, clen)) return -ENAMETOOLONG;
 
@@ -258,21 +259,13 @@ int resolve_path(int dirfd,
             if (++depth > kMaxSymlinkDepth) return -ELOOP;
             linkbuf[lr] = '\0';
 
-            // Build new remaining = linkbuf + "/" + cur
-            char next_rem[kMaxPath];
-            size_t tail_len = rt_strlen(cur);
-            if (static_cast<size_t>(lr) + (tail_len ? 1 + tail_len : 0) + 1 > sizeof(next_rem)) {
-                return -ENAMETOOLONG;
-            }
-            rt_memcpy(next_rem, linkbuf, static_cast<size_t>(lr));
-            size_t pos = static_cast<size_t>(lr);
-            if (tail_len > 0) {
-                next_rem[pos++] = '/';
-                rt_memcpy(next_rem + pos, cur, tail_len);
-                pos += tail_len;
-            }
-            next_rem[pos] = '\0';
-            rt_memcpy(remaining, next_rem, pos + 1);
+            // cur already begins with '/' if the link has a suffix.
+            size_t length = static_cast<size_t>(lr);
+            size_t tail = rt_strlen(cur);
+            if (length + tail >= sizeof(remaining)) return -ENAMETOOLONG;
+            if (!tail && length && linkbuf[length - 1] == '/') trailing_slash = true;
+            rt_memcpy(linkbuf + length, cur, tail + 1);
+            rt_memcpy(remaining, linkbuf, length + tail + 1);
             cur = remaining;
 
             if (linkbuf[0] == '/') {
@@ -282,14 +275,32 @@ int resolve_path(int dirfd,
             } else {
                 vpath_pop(vpath, vlen);
             }
+        } else if (has_more) {
+            // A component cannot disappear through lexical normalization of /./ or /../.
+            // Only the final name may be missing on create. /mnt/phone is a virtual mount.
+            bool mount_parent = g_state.phone_dir_len && rt_strcmp(vpath, "/mnt") == 0 &&
+                                starts_with_dir(next, "phone", 5);
+            if (mount_parent) continue;
+            if (lr != -EINVAL) return static_cast<int>(lr);
+            if (next[0] == '.' && (next[1] == '/' || !next[1] ||
+                (next[1] == '.' && (next[2] == '/' || !next[2])))) {
+                KernelStat st{};
+                long rc = raw_syscall4(__NR_newfstatat, AT_FDCWD, reinterpret_cast<long>(candidate),
+                                       reinterpret_cast<long>(&st), AT_SYMLINK_NOFOLLOW);
+                if (rc < 0) return static_cast<int>(rc);
+                if (!S_ISDIR(st.st_mode)) return -ENOTDIR;
+            }
         }
-        // Negative readlinkat (EINVAL = not symlink, ENOENT = missing file) simply continues.
     }
 
     if (vpath_out && vpath_cap) {
         if (!rt_str_copy(vpath_out, vpath_cap, vpath)) return -ENAMETOOLONG;
     }
-    return map_vpath_to_host(vpath, host_out, host_cap, is_passthrough);
+    int rc = map_vpath_to_host(vpath, host_out, host_cap, is_passthrough);
+    if (rc < 0) return rc;
+    // Keep the kernel's directory requirement, including for unlink and mkdir.
+    if (trailing_slash && vlen > 1 && !rt_str_append(host_out, host_cap, "/")) return -ENAMETOOLONG;
+    return 0;
 }
 
 }  // namespace plx
