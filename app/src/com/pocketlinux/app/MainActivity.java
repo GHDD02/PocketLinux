@@ -38,7 +38,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The Windows desktop, and before there is one, its setup. */
+/** The Debian desktop, and before there is one, its setup. */
 public final class MainActivity extends PanelActivity {
     private Setup setup;
     private volatile StartView start;  // over everything while the app starts
@@ -52,14 +52,44 @@ public final class MainActivity extends PanelActivity {
         boolean fresh = state == null && !session.running();
         session.attach(this);
         pretend(getIntent());
-        // `adb shell am start -S -n com.pocketnt.app/.MainActivity --ez import true`
-        // (re)imports a pushed rootfs.tar, replacing an installed root.
-        boolean reimport = getIntent().getBooleanExtra("import", false) && session.kernel.importTar().isFile();
-        session.kernel.tidy();
+        openRoot(fresh);
+    }
+
+    private void openRoot(boolean fresh) {
+        if (isDestroyed() || isFinishing()) return;
+        Kernel kernel = session.kernel;
+        if (kernel.installing()) {
+            main.postDelayed(() -> openRoot(fresh), 200);
+            return;
+        }
+        if (kernel.rootfs.pending()) {
+            new Thread(() -> {
+                try {
+                    kernel.rootfs.recover();
+                    main.post(() -> openRoot(fresh));
+                } catch (IOException e) {
+                    main.post(() -> {
+                        if (isDestroyed() || isFinishing()) return;
+                        new AlertDialog.Builder(this).setTitle(R.string.recovery_failed)
+                                .setMessage(getString(R.string.recovery_detail, e.getMessage()))
+                                .setPositiveButton(R.string.recovery_retry, (d, w) -> openRoot(fresh))
+                                .setNegativeButton(R.string.close, (d, w) -> finish())
+                                .setCancelable(false).show();
+                    });
+                }
+            }, "pocketlinux-recover").start();
+            return;
+        }
+        kernel.tidy();
+        // Keep unattended adb imports for debug builds only. Consume the request once.
+        boolean reimport = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                && getIntent().getBooleanExtra("import", false) && kernel.importTar().isFile();
+        getIntent().removeExtra("import");
         if (session.kernel.installed() && !reimport) {
             showDesktop();
         } else {
-            session.kernel.killStrays();
+            if (session.running()) session.stop();
+            kernel.killStrays();
             showSetup(reimport, false);
         }
         if (fresh) {
@@ -167,7 +197,16 @@ public final class MainActivity extends PanelActivity {
 
     // ---- Setup ----
 
-    /** `again` replaces the Windows there is, and can still go back to it. */
+    private void reinstall() {
+        new AlertDialog.Builder(this).setTitle(R.string.bar_again).setMessage(R.string.reinstall_warning)
+                .setPositiveButton(R.string.reinstall_continue, (d, w) -> {
+                    session.stop();
+                    showSetup(false, true);
+                })
+                .setNegativeButton(R.string.cancel, null).show();
+    }
+
+    /** Reinstall allows the user to go back to the current desktop before extraction. */
     private void showSetup(boolean reimport, boolean again) {
         setup = new Setup(this, session.kernel, () -> {
             setup = null;
@@ -211,7 +250,7 @@ public final class MainActivity extends PanelActivity {
         addCaptureButton();
         View storage = barButton(R.string.bar_storage, this::askForStorage);
         storage.setVisibility(Older.mayUseFiles(this) ? View.GONE : View.VISIBLE);
-        barButton(R.string.bar_again, () -> showSetup(false, true));
+        barButton(R.string.bar_again, this::reinstall);
         barButton(R.string.bar_log, this::showLog);
         if (Language.canChoose()) {
             TextView t = (TextView) barButton(R.string.language_app, () -> Language.choose(this));

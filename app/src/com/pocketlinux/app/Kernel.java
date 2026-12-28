@@ -21,18 +21,13 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * Runs pocketnt, the user-mode NT kernel, as a child of the app.
- *
- * pocketnt ships as lib/arm64-v8a/libpocketnt.so so that Android installs it into the
- * app's native library directory, the one place an app may execute its own files from.
- * What runs here is the session host: one desktop that every program shares, served on an
- * abstract socket that {@link Link} connects to and starts programs through.
- */
+/** Owns the Android child process serving the Debian desktop over an abstract socket. */
 final class Kernel {
     static final String TAG = "PocketLinux";
 
     private final Context ctx;
+    final Rootfs rootfs;
+    private boolean installing;
     private Process proc;
     private String socket;
     private volatile boolean driveD;
@@ -43,6 +38,7 @@ final class Kernel {
 
     Kernel(Context ctx) {
         this.ctx = ctx.getApplicationContext();
+        rootfs = new Rootfs(this.ctx.getFilesDir());
     }
 
     File binary() {
@@ -66,12 +62,7 @@ final class Kernel {
     }
 
     File root() {
-        return new File(ctx.getFilesDir(), "rootfs");
-    }
-
-    /** Where a root is made before it takes the place of the one there. */
-    File newRoot() {
-        return new File(ctx.getFilesDir(), "rootfs.importing");
+        return rootfs.live;
     }
 
     /** A Debian rootfs archive pushed here with adb (.tar.zst / .tar.gz / .tar). */
@@ -84,54 +75,29 @@ final class Kernel {
         return new File(dir, "rootfs.tar.zst");
     }
 
-    private File oldRoot() {
-        return new File(ctx.getFilesDir(), "rootfs.old");
+    // A replacement may outlive its Activity. Keep ownership with the session.
+    synchronized boolean beginInstall() {
+        if (installing || running()) return false;
+        installing = true;
+        return true;
     }
 
-    static boolean isLinuxRoot(File dir) {
-        return new File(dir, "lib/ld-linux-aarch64.so.1").isFile()
-                || new File(dir, "usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1").isFile()
-                || new File(dir, "bin/sh").isFile();
+    synchronized boolean installing() {
+        return installing;
     }
 
-    /** Puts a new root in place. The user's own files come along from the one there was. */
-    void replaceRoot(File made) throws IOException {
-        if (!isLinuxRoot(made)) throw new IOException("ld-linux-aarch64.so.1 / bin/sh");
-        deleteTree(oldRoot());
-        if (root().exists() && !root().renameTo(oldRoot())) throw new IOException("rename " + root());
-        if (!made.renameTo(root())) throw new IOException("rename " + made);
-        tidy();
+    synchronized void endInstall() {
+        installing = false;
     }
 
-    /** Finishes what replaceRoot() began, at the next start if the app ended in between. */
     void tidy() {
-        File old = oldRoot();
-        if (!old.exists()) return;
-        if (!installed()) {
-            if (!root().exists() && !old.renameTo(root())) Log.i(TAG, "the old root is lost");
-            return;
-        }
-        File oldHome = new File(old, "home/user"), newHome = new File(root(), "home/user");
-        File[] files = oldHome.listFiles();
-        if (files != null) {
-            newHome.mkdirs();
-            for (File f : files) {
-                File there = new File(newHome, f.getName());
-                if (!there.exists() && !f.renameTo(there)) {
-                    Log.i(TAG, "not kept: " + f);
-                    return;
-                }
+        new Thread(() -> {
+            try {
+                rootfs.cleanRetired();
+            } catch (IOException e) {
+                Log.w(TAG, "Cleanup will be retried", e);
             }
-        }
-        new Thread(() -> deleteTree(old), "pocketlinux-tidy").start();
-    }
-
-    static void deleteTree(File f) {
-        if (!Files.isSymbolicLink(f.toPath())) {
-            File[] kids = f.listFiles();
-            if (kids != null) for (File k : kids) deleteTree(k);
-        }
-        f.delete();
+        }, "pocketlinux-tidy").start();
     }
 
     File log() {
@@ -161,7 +127,7 @@ final class Kernel {
     }
 
     boolean installed() {
-        return isLinuxRoot(root());
+        return rootfs.installed();
     }
 
     synchronized boolean running() {
@@ -209,6 +175,7 @@ final class Kernel {
      * Starts a session with a display of the given size and DPI, ending one that runs.
      */
     synchronized void start(int width, int height, int dpi, Runnable ended) throws IOException {
+        if (installing || !installed()) throw new IOException("Debian installation incomplete");
         stop();
         Gpu.decide(ctx);
         nextLog();
@@ -357,7 +324,8 @@ final class Kernel {
     }
 
     /** Ends kernel processes left behind by an app process that died. */
-    void killStrays() {
+    synchronized void killStrays() {
+        if (installing) return;
         List<String> ours = Arrays.asList(
                 hostBinary().getAbsolutePath(),
                 binary().getAbsolutePath(),

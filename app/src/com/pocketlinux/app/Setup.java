@@ -55,6 +55,7 @@ final class Setup {
     private final Button pickBtn;
     private final Button checkBtn;
     private final Button cancelExtractBtn;
+    private Button back;
 
     private volatile boolean busy;
     private volatile boolean aborted;
@@ -155,7 +156,7 @@ final class Setup {
         buttons.addView(report);
 
         if (cancel != null) {
-            Button back = new Button(activity);
+            back = new Button(activity);
             back.setText(R.string.cancel);
             back.setOnClickListener(v -> cancel.run());
             buttons.addView(back);
@@ -202,7 +203,9 @@ final class Setup {
     }
 
     private void setBusy(boolean on, boolean indeterminate, String msg) {
+        if (busy && !on) kernel.endInstall();
         busy = on;
+        if (back != null) back.setEnabled(!on);
         progress.setVisibility(on ? View.VISIBLE : View.GONE);
         progress.setIndeterminate(indeterminate);
         progressText.setVisibility(on ? View.VISIBLE : View.GONE);
@@ -234,8 +237,15 @@ final class Setup {
         startExtract("-", uri, null, "Распаковка выбранного архива...");
     }
 
+    private boolean beginInstall() {
+        if (busy) return false;
+        if (kernel.beginInstall()) return true;
+        Toast.makeText(activity, R.string.install_busy, Toast.LENGTH_LONG).show();
+        return false;
+    }
+
     private void downloadAndInstall() {
-        if (busy) return;
+        if (!beginInstall()) return;
         aborted = false;
         setBusy(true, true, "Загрузка manifest.json...");
         new Thread(() -> {
@@ -316,15 +326,22 @@ final class Setup {
     }
 
     private void startExtract(String archiveArg, Uri streamUri, String sha256, String initialMsg) {
+        if (!beginInstall()) return;
         aborted = false;
         setBusy(true, true, initialMsg);
         new Thread(() -> runExtractSync(archiveArg, streamUri, sha256), "plxsetup-run").start();
     }
 
     private void runExtractSync(String archiveArg, Uri streamUri, String sha256) {
-        File dest = kernel.newRoot();
-        Kernel.deleteTree(dest);
-        dest.mkdirs();
+        File dest = kernel.rootfs.staging;
+        try {
+            kernel.rootfs.recover();
+            kernel.rootfs.clearStaging();
+            Files.createDirectory(dest.toPath());
+        } catch (IOException e) {
+            fail(e.getMessage());
+            return;
+        }
 
         List<String> cmd = new ArrayList<>();
         cmd.add(kernel.setupBinary().getAbsolutePath());
@@ -404,7 +421,7 @@ final class Setup {
         }
 
         if (aborted) {
-            Kernel.deleteTree(dest);
+            clearStaging();
             main.post(() -> {
                 setBusy(false, true, null);
                 refresh();
@@ -414,10 +431,12 @@ final class Setup {
 
         if (code == 0) {
             try {
-                kernel.replaceRoot(dest);
+                kernel.rootfs.replace();
+                kernel.tidy();
                 main.post(() -> {
                     setBusy(false, true, null);
                     refresh();
+                    if (activity.isDestroyed() || activity.isFinishing()) return;
                     Toast.makeText(activity, "Debian 13 rootfs установлен!", Toast.LENGTH_SHORT).show();
                     done.run();
                 });
@@ -427,13 +446,21 @@ final class Setup {
             }
         }
 
-        Kernel.deleteTree(dest);
+        clearStaging();
         final String errText = lastErr != null && !lastErr.isEmpty() ? lastErr : ("exit code " + code);
         main.post(() -> {
             setBusy(false, true, null);
             refresh();
             Toast.makeText(activity, "Ошибка установки: " + errText, Toast.LENGTH_LONG).show();
         });
+    }
+
+    private void clearStaging() {
+        try {
+            kernel.rootfs.clearStaging();
+        } catch (IOException e) {
+            android.util.Log.w(Kernel.TAG, "Staging cleanup will be retried", e);
+        }
     }
 
     void onLook() {

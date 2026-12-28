@@ -132,7 +132,13 @@
     <string name="bar_own_window">Window of its own</string>
     <string name="bar_shortcut">Add to Home screen</string>
     <string name="bar_storage">Phone storage</string>
-    <string name="bar_again">Install Windows again</string>
+    <string name="bar_again">Reinstall Debian 13</string>
+    <string name="reinstall_warning">Save your work before continuing. Opening the installer stops the desktop. Reinstalling keeps files under /root and /home. Back up any other files you need, including system configuration and installed packages.</string>
+    <string name="reinstall_continue">Stop desktop and continue</string>
+    <string name="install_busy">Close the active session or wait for installation to finish.</string>
+    <string name="recovery_failed">Could not finish moving your files</string>
+    <string name="recovery_detail">Debian is paused. Your files may be in both rootfs and rootfs.old. Keep both directories.\n\n%1$s</string>
+    <string name="recovery_retry">Retry</string>
     <string name="bar_log">Log</string>
     <string name="bar_desktop">To the desktop</string>
     <string name="no_window">Open a program first.</string>
