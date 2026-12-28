@@ -92,6 +92,51 @@ static void check_metadata(void) {
     umask(0022);
 }
 
+static void check_xattrs(void) {
+    const char *path = "/tmp/vfs/replaced";
+    int fd = open(path, O_RDONLY);
+    CHECK(fd >= 0);
+    const char key[] = "user.plx-test";
+    char buf[64];
+    CHECK(setxattr(path, key, "ok", 2, XATTR_CREATE) == 0);
+    CHECK(fgetxattr(fd, key, buf, sizeof(buf)) == 2 && !memcmp(buf, "ok", 2));
+    CHECK(symlink(path, "metadata") == 0);
+    CHECK(getxattr("metadata", key, buf, sizeof(buf)) == 2 && !memcmp(buf, "ok", 2));
+    CHECK(lgetxattr("metadata", key, buf, sizeof(buf)) == -1 && errno == ENODATA);
+    CHECK(fsetxattr(fd, "user.plx.stat", "bad", 3, 0) == -1 && errno == EPERM);
+    CHECK(getxattr(path, "user.plx.stat", NULL, 0) == -1 && errno == ENODATA);
+    CHECK(removexattr(path, "user.plx.stat") == -1 && errno == ENODATA);
+    ssize_t size = listxattr(path, NULL, 0);
+    CHECK(size >= (ssize_t)sizeof(key));
+    CHECK(flistxattr(fd, buf, 1) == -1 && errno == ERANGE);
+    // Exercise the long list path too, including a request for the exact size.
+    for (int i = 0; i < 32; ++i) {
+        snprintf(buf, sizeof(buf), "user.pocketlinux.attribute%d", i);
+        CHECK(fsetxattr(fd, buf, "x", 1, 0) == 0);
+    }
+    size = flistxattr(fd, NULL, 0);
+    CHECK(size > 512 && size <= 65536);
+    if (size > 512 && size <= 65536) {
+        char *names = malloc(size);
+        CHECK(listxattr(path, names, size) == size);
+        int found = 0;
+        for (ssize_t i = 0; i < size; i += strlen(names + i) + 1) {
+            CHECK(strcmp(names + i, "user.plx.stat") != 0);
+            if (!strcmp(names + i, key)) found++;
+        }
+        CHECK(found == 1);
+        free(names);
+    }
+    CHECK(system("/bin/cp -a /tmp/vfs/replaced /tmp/vfs/copy") == 0);
+    CHECK(getxattr("copy", key, buf, sizeof(buf)) == 2 && !memcmp(buf, "ok", 2));
+    CHECK(removexattr("hard", key) == 0);
+    CHECK(fgetxattr(fd, key, buf, sizeof(buf)) == -1 && errno == ENODATA);
+    struct stat st;
+    CHECK(stat("copy", &st) == 0 && st.st_uid == 890 && st.st_gid == 456 && (st.st_mode & 07777) == 04700);
+    CHECK(fstat(fd, &st) == 0 && st.st_uid == 890 && st.st_gid == 456 && (st.st_mode & 07777) == 04700);
+    close(fd);
+}
+
 static void check_events(void) {
     int fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     CHECK(fd >= 0);
@@ -124,6 +169,21 @@ static void check_events(void) {
     close(fd);
 }
 
+static void check_phone_storage(void) {
+    // The test runner supplies a disposable sibling directory as shared phone storage.
+    int fd = open("/mnt/phone/shared", O_CREAT | O_EXCL | O_RDWR, 0600);
+    CHECK(fd >= 0);
+    CHECK(write(fd, "ok", 2) == 2);
+    CHECK(fchmod(fd, 0400) == 0);
+    close(fd);
+    CHECK(chdir("/mnt/phone") == 0);
+    char cwd[128];
+    CHECK(getcwd(cwd, sizeof(cwd)) && !strcmp(cwd, "/mnt/phone"));
+    fd = open("shared", O_RDONLY);
+    CHECK(fd >= 0 && read(fd, cwd, 2) == 2 && !memcmp(cwd, "ok", 2));
+    close(fd);
+}
+
 int main(void) {
     if (mkdir("/tmp/vfs", 0755) || chdir("/tmp/vfs")) return 1;
     int fd = open("data", O_CREAT | O_EXCL | O_WRONLY, 0644);
@@ -132,7 +192,9 @@ int main(void) {
     check_paths();
     check_metadata();
     check_events();
+    check_xattrs();
+    check_phone_storage();
     if (failures) return 1;
-    puts("VFS_PASS paths metadata hardlinks inotify");
+    puts("VFS_PASS paths metadata hardlinks inotify xattrs");
     return 0;
 }

@@ -29,6 +29,7 @@ long sys_fakeroot_fchownat(int dirfd, const char* guest_path, uint32_t uid, uint
 long sys_fakeroot_fchown(int fd, uint32_t uid, uint32_t gid, bool empty_path = false);
 long sys_fakeroot_mknodat(int dirfd, const char* guest_path, uint32_t mode, uint64_t dev);
 
+long sys_xattr(long nr, long target, long arg1, long arg2, long arg3, long arg4);
 long sys_fakeroot_id(long nr, ucontext_t* uc);
 
 }  // namespace plx

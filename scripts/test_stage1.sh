@@ -4,8 +4,10 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$ROOT/build/host"
-RFS="$(mktemp -d "${TMPDIR:-/tmp}/plx-stage1.XXXXXXXX")"
-trap 'rm -rf "$RFS"' EXIT
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/plx-stage1.XXXXXXXX")"
+trap 'rm -rf "$WORK"' EXIT
+RFS="$WORK/rootfs"
+mkdir "$WORK/phone"
 
 cmake -S "$ROOT" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$BUILD"
@@ -36,6 +38,7 @@ copy_bin /usr/bin/wc /usr/bin/wc
 copy_bin /usr/bin/id /usr/bin/id
 copy_bin /usr/bin/env /usr/bin/env
 copy_bin /bin/cat /bin/cat
+copy_bin /bin/cp /bin/cp
 # Ensure /bin/env exists for #!/usr/bin/env scripts
 if [[ ! -f "$RFS/bin/env" ]]; then ln -sf /usr/bin/env "$RFS/bin/env"; fi
 
@@ -97,7 +100,12 @@ ID_OUT=$("$PLX" --root "$RFS" -- /usr/bin/id)
 echo "  id -> $ID_OUT"
 echo "$ID_OUT" | grep -q "uid=0"
 "$PLX" --root "$RFS" -- /tests/test_fakeroot
-"$PLX" --root "$RFS" -- /tests/test_vfs
+"$PLX" --root "$RFS" --phone "$WORK/phone" -- /tests/test_vfs
+python3 - "$WORK/phone/shared" <<'PYTHON'
+import os, sys
+assert 'user.plx.stat' not in os.listxattr(sys.argv[1])
+assert os.stat(sys.argv[1]).st_mode & 0o777 == 0o400
+PYTHON
 
 echo "=== [5/8] SysV SHM across fork ==="
 "$PLX" --root "$RFS" -- /tests/test_sysvshm

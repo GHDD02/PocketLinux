@@ -2,6 +2,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 
 #include "arch.hpp"
@@ -112,7 +113,67 @@ uint32_t creation_mode(uint32_t mode) {
     return (mode & 07777u) & ~g_state.creation_mask.load(std::memory_order_relaxed);
 }
 
+// listxattr returns NUL-separated names. Applications often query the size first,
+// then allocate exactly that much. Both calls must exclude our private metadata.
+long list_guest_xattrs(long nr, long target, char* out, size_t capacity) {
+    char small[512];
+    constexpr size_t limit = 65536;  // XATTR_LIST_MAX
+    char* names = small;
+    long n = raw_syscall3(nr, target, reinterpret_cast<long>(names), sizeof(small));
+    if (n == -ERANGE) {
+        long mem = raw_syscall6(__NR_mmap, 0, limit, PROT_READ | PROT_WRITE,
+                                MAP_ANONYMOUS | MAP_PRIVATE, -1, 0);
+        if (mem < 0 && mem > -4096) return mem;
+        names = reinterpret_cast<char*>(mem);
+        n = raw_syscall3(nr, target, mem, limit);
+    }
+    if (n > 0) {
+        for (long offset = 0; offset < n;) {
+            long length = static_cast<long>(rt_strlen(names + offset)) + 1;
+            if (rt_strcmp(names + offset, kPlxStatXattr) == 0) {
+                n -= length;
+                rt_memmove(names + offset, names + offset + length, n - offset);
+                break;
+            }
+            offset += length;
+        }
+        if (capacity && n > 0) {
+            if (static_cast<size_t>(n) > capacity) n = -ERANGE;
+            else if (!out) n = -EFAULT;
+            else rt_memcpy(out, names, n);
+        }
+    }
+    if (names != small) raw_syscall2(__NR_munmap, reinterpret_cast<long>(names), limit);
+    return n;
+}
+
 }  // namespace
+
+long sys_xattr(long nr, long target, long arg1, long arg2, long arg3, long arg4) {
+    bool by_fd = nr == __NR_fsetxattr || nr == __NR_fgetxattr ||
+                 nr == __NR_flistxattr || nr == __NR_fremovexattr;
+    bool list = nr == __NR_listxattr || nr == __NR_llistxattr || nr == __NR_flistxattr;
+    char host[kMaxPath];
+    bool priv;
+    if (by_fd) {
+        priv = private_fd(static_cast<int>(target));
+    } else {
+        bool nofollow = nr == __NR_lsetxattr || nr == __NR_lgetxattr ||
+                        nr == __NR_llistxattr || nr == __NR_lremovexattr;
+        int rc = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(target), host, sizeof(host), !nofollow);
+        if (rc < 0) return rc;
+        target = reinterpret_cast<long>(host);
+        priv = is_inside_rootfs(host);
+    }
+    if (priv && g_state.fakeroot) {
+        if (list) return list_guest_xattrs(nr, target, reinterpret_cast<char*>(arg1), static_cast<size_t>(arg2));
+        if (arg1 && rt_strcmp(reinterpret_cast<const char*>(arg1), kPlxStatXattr) == 0) {
+            bool set = nr == __NR_setxattr || nr == __NR_lsetxattr || nr == __NR_fsetxattr;
+            return set ? -EPERM : -ENODATA;
+        }
+    }
+    return raw_syscall5(nr, target, arg1, arg2, arg3, arg4);
+}
 
 long fakeroot_open(const char* host, int flags, uint32_t requested) {
     uint32_t mode = creation_mode(requested);

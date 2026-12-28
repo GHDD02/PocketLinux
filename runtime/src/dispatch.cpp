@@ -279,6 +279,19 @@ long dispatch_syscall(ucontext_t* uc) {
         case __NR_readlinkat:
             return handle_readlinkat(static_cast<int>(a0), reinterpret_cast<const char*>(a1),
                                      reinterpret_cast<char*>(a2), static_cast<size_t>(a3));
+        case __NR_setxattr:
+        case __NR_lsetxattr:
+        case __NR_fsetxattr:
+        case __NR_getxattr:
+        case __NR_lgetxattr:
+        case __NR_fgetxattr:
+        case __NR_listxattr:
+        case __NR_llistxattr:
+        case __NR_flistxattr:
+        case __NR_removexattr:
+        case __NR_lremovexattr:
+        case __NR_fremovexattr:
+            return sys_xattr(nr, a0, a1, a2, a3, a4);
         case __NR_umask: {
             long old = raw_syscall1(__NR_umask, a0);
             if (old >= 0) g_state.creation_mask.store(a0 & 0777, std::memory_order_relaxed);
