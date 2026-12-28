@@ -19,6 +19,10 @@ mkdir -p "$OUT/res" "$OUT/classes" "$OUT/dex" "$OUT/apk/lib/arm64-v8a" "$OUT/apk
 
 ID="${POCKETLINUX_APP_ID:-com.pocketlinux.app}"
 sed "s/com\.pocketlinux\.app\.files/$ID.files/" "$ROOT/app/AndroidManifest.xml" > "$OUT/AndroidManifest.xml"
+if [[ "$ID" == com.pocketlinux.app.test ]]; then
+  sed -i.bak 's|android:label="@string/app_name"|android:label="PocketLinux Test"|' "$OUT/AndroidManifest.xml"
+  rm "$OUT/AndroidManifest.xml.bak"
+fi
 "$BT/aapt2" compile --dir "$ROOT/app/res" -o "$OUT/res/compiled.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" \
   --manifest "$OUT/AndroidManifest.xml" --rename-manifest-package "$ID" --java "$OUT/gen" \

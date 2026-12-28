@@ -360,6 +360,7 @@ final class Setup {
         try {
             ProcessBuilder pb = new ProcessBuilder(cmd).directory(activity.getFilesDir());
             Process p = extractProc = pb.start();
+            if (aborted) p.destroy();
 
             Thread feeder = null;
             if (streamUri != null) {
@@ -415,10 +416,24 @@ final class Setup {
             if (feeder != null) feeder.join(1000);
             if (errBuf.length() > 0) lastErr = errBuf.toString().trim();
         } catch (IOException | InterruptedException | RuntimeException e) {
+            code = -1;
             lastErr = e.getMessage();
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
         } finally {
+            Process p = extractProc;
             extractProc = null;
+            if (p != null && p.isAlive()) {
+                p.destroyForcibly();
+                boolean interrupted = false;
+                while (p.isAlive()) {
+                    try {
+                        p.waitFor();
+                    } catch (InterruptedException e) {
+                        interrupted = true;
+                    }
+                }
+                if (interrupted) Thread.currentThread().interrupt();
+            }
         }
 
         if (aborted) {
@@ -452,7 +467,12 @@ final class Setup {
         main.post(() -> {
             setBusy(false, true, null);
             refresh();
-            Toast.makeText(activity, "Ошибка установки: " + errText, Toast.LENGTH_LONG).show();
+            if (activity.isDestroyed() || activity.isFinishing()) return;
+            if (kernel.rootfs.pending()) {
+                activity.recreate(); // Resume recovery before allowing another install or desktop launch.
+            } else {
+                Toast.makeText(activity, "Ошибка установки: " + errText, Toast.LENGTH_LONG).show();
+            }
         });
     }
 

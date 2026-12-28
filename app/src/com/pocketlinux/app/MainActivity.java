@@ -81,8 +81,8 @@ public final class MainActivity extends PanelActivity {
             return;
         }
         kernel.tidy();
-        // Keep unattended adb imports for debug builds only. Consume the request once.
-        boolean reimport = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        // Only a fresh debug install can auto-import. Reinstalls always require the in-app confirmation.
+        boolean reimport = !kernel.installed() && (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0
                 && getIntent().getBooleanExtra("import", false) && kernel.importTar().isFile();
         getIntent().removeExtra("import");
         if (session.kernel.installed() && !reimport) {

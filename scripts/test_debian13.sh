@@ -13,13 +13,19 @@ cmake --build "$BUILD" --target pocketlinux plxsetup
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/plx-debian.XXXXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
 RFS="$WORK/rootfs"
-mkdir "$RFS"
-"$BUILD/plxsetup" --extract "$1" --dest "$RFS" --sha256 "$2" >"$WORK/extract.log"
+mkdir "$RFS.importing"
+"$BUILD/plxsetup" --extract "$1" --dest "$RFS.importing" --sha256 "$2" >"$WORK/extract.log"
 case "$(uname -m)" in
   x86_64) arch=amd64 ;;
   aarch64) arch=arm64 ;;
   *) echo "Unsupported CPU" >&2; exit 2 ;;
 esac
+if [[ "$arch" == arm64 && -f "$RFS.importing/usr/local/bin/pocketlinux-session" ]]; then
+  javac --release 17 -sourcepath "$ROOT/app/src" -d "$WORK" "$ROOT/tests/app/InstallImage.java"
+  java -ea -cp "$WORK" com.pocketlinux.app.InstallImage "$WORK"
+else
+  mv "$RFS.importing" "$RFS"
+fi
 "$BUILD/pocketlinux" --root "$RFS" -- /bin/bash -eu -s -- "$arch" <<'GUEST'
 . /etc/os-release
 test "$ID" = debian
