@@ -144,6 +144,12 @@ int main(int argc, char** argv, char** envp) {
         return 2;
     }
 
+    if (log_arg) {
+        plx::g_state.log_fd = open(log_arg, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+        fprintf(stderr, "[plx] runtime started, page size %lu\n",
+                static_cast<unsigned long>(plx::g_state.page_size));
+    }
+
     char resolved_root[PATH_MAX];
     if (!realpath(root_arg, resolved_root)) {
         fprintf(stderr, "[plx] invalid --root '%s': %s\n", root_arg, strerror(errno));
@@ -160,10 +166,6 @@ int main(int argc, char** argv, char** envp) {
             plx::rt_str_copy(plx::g_state.phone_dir, sizeof(plx::g_state.phone_dir), resolved_phone);
             plx::g_state.phone_dir_len = strlen(plx::g_state.phone_dir);
         }
-    }
-
-    if (log_arg) {
-        plx::g_state.log_fd = open(log_arg, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
     }
 
     // Ensure basic guest dirs and chdir into rootfs.
@@ -196,6 +198,12 @@ int main(int argc, char** argv, char** envp) {
 
     // Capture our runtime/text ranges BEFORE loading the guest ELF.
     plx::capture_host_ranges();
+    if (log_arg) fprintf(stderr, "[plx] root ready, executable ranges %zu, runtime ranges %zu\n",
+                         plx::g_state.host_range_count, plx::g_state.runtime_range_count);
+    if (!plx::g_state.host_range_count || !plx::g_state.runtime_range_count) {
+        fprintf(stderr, "[plx] cannot identify runtime mappings\n");
+        return 126;
+    }
 
     // Load initial guest ELF/script while still in host context (uc == nullptr).
     const char* guest_prog = argv[prog_idx];
@@ -221,6 +229,7 @@ int main(int argc, char** argv, char** envp) {
 
     // Install SIGSYS handler & selective seccomp-BPF filter, then jump into ld-linux!
     plx::install_seccomp_and_signals();
+    plx::rt_log_line(plx::g_state.log_fd, "[plx] entering Debian loader");
     unregister_host_rseq();
     plx::plx_jump_to_guest(entry.sp, entry.pc);
 }

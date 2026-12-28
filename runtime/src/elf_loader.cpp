@@ -7,6 +7,7 @@
 #include <linux/auxvec.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
+#include <unistd.h>
 
 #include "arch.hpp"
 #include "path.hpp"
@@ -747,6 +748,11 @@ int load_and_exec(int dirfd,
     const char* base = rt_strrchr(sc->main_vpath, '/');
     base = base ? (base + 1) : sc->main_vpath;
     raw_syscall2(__NR_prctl, PR_SET_NAME, reinterpret_cast<long>(base));
+    // Keep reports useful without collecting user command lines or file paths.
+    if (g_state.log_fd >= 0 && (!uc || rt_strcmp(base, "dbus-run-session") == 0 ||
+                               rt_strcmp(base, "dbus-daemon") == 0 || rt_strcmp(base, "labwc") == 0)) {
+        rt_log_line(STDERR_FILENO, "[plx] loaded ", uc ? base : "initial executable");
+    }
 
     cleanup_staging();
 
