@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 # Stage 1 verification harness on Linux host (x86_64 or aarch64).
-# Builds pocketlinux + minimal isolated rootfs and runs all 7 RFC 7.1 checks.
+# Builds pocketlinux + minimal isolated rootfs and runs the runtime regression suite.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$ROOT/build/host"
-RFS="/tmp/plx-test-rootfs"
+RFS="$(mktemp -d "${TMPDIR:-/tmp}/plx-stage1.XXXXXXXX")"
+trap 'rm -rf "$RFS"' EXIT
 
 cmake -S "$ROOT" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$BUILD"
 PLX="$BUILD/pocketlinux"
 
 echo "[stage1] building minimal isolated rootfs at $RFS"
-rm -rf "$RFS"
 mkdir -p "$RFS"/{bin,usr/bin,lib,lib64,tmp,dev/shm,proc,sys,etc,tests}
 
 copy_bin() {
@@ -56,7 +56,7 @@ EOF
 chmod +x "$RFS/tests/outer.sh"
 
 # Compile test binaries (dynamic, using guest glibc/ld-linux!)
-for name in test_paths test_fakeroot test_sysvshm test_guard test_bench test_spawn; do
+for name in test_paths test_fakeroot test_sysvshm test_guard test_bench test_spawn test_libc; do
   gcc -O2 -Wall -pthread "$ROOT/tests/stage1/${name}.c" -o "$RFS/tests/${name}"
   # Copy any extra runtime libraries needed by compiled test
   ldd "$RFS/tests/${name}" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i ~ /^\//) print $i}' | while read -r lib; do
@@ -67,7 +67,7 @@ for name in test_paths test_fakeroot test_sysvshm test_guard test_bench test_spa
   done
 done
 
-echo "=== [1/7] Basic execution (/bin/true, /bin/echo, /bin/sh) ==="
+echo "=== [1/8] Basic execution (/bin/true, /bin/echo, /bin/sh) ==="
 "$PLX" --root "$RFS" -- /bin/true
 OUT=$("$PLX" --root "$RFS" -- /bin/echo hello_pocketlinux)
 echo "  echo -> $OUT"
@@ -76,7 +76,7 @@ OUT=$("$PLX" --root "$RFS" -- /bin/sh -c 'ls / | wc -l')
 echo "  ls / | wc -l -> $OUT"
 [[ "$OUT" -ge 5 ]]
 
-echo "=== [2/7] fork + vfork + posix_spawn + execve + pipes + nested shebang ==="
+echo "=== [2/8] fork + vfork + posix_spawn + execve + pipes + nested shebang ==="
 OUT=$("$PLX" --root "$RFS" -- /tests/inner.sh arg42)
 echo "  inner.sh -> $OUT"
 [[ "$OUT" == "SHEBANG_OK:arg42" ]]
@@ -89,22 +89,36 @@ echo "  sh pipeline -> $(echo "$PIPE_OUT" | tr '\n' ' ')"
 [[ "$(echo "$PIPE_OUT" | sed -n '2p' | tr -d ' ')" == "1" ]]
 "$PLX" --root "$RFS" -- /tests/test_spawn
 
-echo "=== [3/7] /proc/self/exe, symlinks, .. escape guard ==="
+echo "=== [3/8] /proc/self/exe, symlinks, .. escape guard ==="
 "$PLX" --root "$RFS" -- /tests/test_paths
 
-echo "=== [4/7] fakeroot + user.plx.stat xattr ==="
+echo "=== [4/8] fakeroot + user.plx.stat xattr ==="
 ID_OUT=$("$PLX" --root "$RFS" -- /usr/bin/id)
 echo "  id -> $ID_OUT"
 echo "$ID_OUT" | grep -q "uid=0"
 "$PLX" --root "$RFS" -- /tests/test_fakeroot
 
-echo "=== [5/7] SysV SHM across fork ==="
+echo "=== [5/8] SysV SHM across fork ==="
 "$PLX" --root "$RFS" -- /tests/test_sysvshm
 
-echo "=== [6/7] SIGSYS & nested seccomp guard ==="
+echo "=== [6/8] SIGSYS & nested seccomp guard ==="
 "$PLX" --root "$RFS" -- /tests/test_guard
 
-echo "=== [7/7] Hot-path benchmark (100k getpid + read) ==="
+echo "=== [7/8] Debian environment, glibc TLS, signals, page size and execveat ==="
+HOME=/host-only PLX_HOST_MARKER=yes "$PLX" --root "$RFS" -- /bin/sh -ec '
+  test "$HOME" = /root
+  test "$USER" = root
+  test "$LOGNAME" = root
+  test -z "$PLX_HOST_MARKER"
+'
+env -i HOME=/root PLX_HOST_MARKER=yes "$PLX" --root "$RFS" --inherit-env -- /bin/sh -ec '
+  test "$PLX_HOST_MARKER" = yes
+'
+"$PLX" --root "$RFS" -- /tests/test_libc
+gcc -O2 -Wall -pthread -static -no-pie "$ROOT/tests/stage1/test_libc.c" -o "$RFS/tests/test_static"
+"$PLX" --root "$RFS" -- /tests/test_static
+
+echo "=== [8/8] Hot-path benchmark (100k getpid + read) ==="
 "$PLX" --root "$RFS" -- /tests/test_bench
 
-echo "[stage1] ALL 7 TESTS PASSED!"
+echo "[stage1] ALL 8 TESTS PASSED!"

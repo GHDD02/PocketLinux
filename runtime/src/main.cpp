@@ -36,6 +36,7 @@ void usage() {
             "  --root <dir>       Path to guest Linux rootfs\n"
             "  --phone <dir>      Host directory mounted as /mnt/phone\n"
             "  --fakeroot <0|1>   Enable fakeroot metadata (default: 1)\n"
+            "  --inherit-env      Use the environment prepared by the session host instead of Debian defaults\n"
             "  --log <file>       Log file path\n"
             "  -v                 Verbose logging\n"
             "  --probe            Print runtime capabilities and exit\n");
@@ -87,7 +88,7 @@ int main(int argc, char** argv, char** envp) {
     const char* root_arg = nullptr;
     const char* phone_arg = nullptr;
     const char* log_arg = nullptr;
-    bool probe = false;
+    bool probe = false, inherit_env = false;
     int prog_idx = -1;
 
     for (int i = 1; i < argc; ++i) {
@@ -102,6 +103,8 @@ int main(int argc, char** argv, char** envp) {
             plx::g_state.fakeroot = (atoi(argv[++i]) != 0);
         } else if (strcmp(argv[i], "--log") == 0 && i + 1 < argc) {
             log_arg = argv[++i];
+        } else if (strcmp(argv[i], "--inherit-env") == 0) {
+            inherit_env = true;
         } else if (strcmp(argv[i], "-v") == 0) {
             plx::g_state.verbose = true;
         } else if (strcmp(argv[i], "--probe") == 0) {
@@ -185,11 +188,14 @@ int main(int argc, char** argv, char** envp) {
     const char* default_env[] = {
         "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
         "HOME=/root",
+        "USER=root",
+        "LOGNAME=root",
         "TERM=xterm-256color",
         "LANG=C.UTF-8",
         nullptr,
     };
-    const char* const* use_env = (envp && envp[0]) ? envp : default_env;
+    // A standalone CLI launch should not pass host paths or credentials to Debian.
+    const char* const* use_env = (inherit_env && envp && envp[0]) ? envp : default_env;
 
     plx::GuestEntry entry{};
     int rc = plx::load_and_exec(AT_FDCWD, guest_prog, guest_argv, use_env, 0, nullptr, &entry);

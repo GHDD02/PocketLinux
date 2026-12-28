@@ -162,6 +162,7 @@ pid_t spawn_guest(const std::string& runtime,
 
         std::vector<std::string> args;
         args.push_back(runtime);
+        args.push_back("--inherit-env"); // clearenv() above limits this to guest variables.
         args.push_back("--root");
         args.push_back(root);
         if (!phone.empty()) {
