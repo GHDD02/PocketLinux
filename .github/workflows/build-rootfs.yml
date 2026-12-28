@@ -1,0 +1,54 @@
+name: Build Debian 13 ARM64 Rootfs
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional GitHub Release tag to attach rootfs archive (e.g. v0.2.0)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-rootfs:
+    name: Build debian13-arm64-labwc.tar.zst
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install mmdebstrap and zstd
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mmdebstrap zstd
+
+      - name: Build Debian 13 (Trixie) ARM64 rootfs
+        run: |
+          sudo ./scripts/make_debian_rootfs.sh
+          sudo chown -R "$USER:$USER" build-rootfs
+          ls -lh build-rootfs/
+          cat build-rootfs/manifest.json
+
+      - name: Upload rootfs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: debian13-arm64-labwc-rootfs
+          path: |
+            build-rootfs/debian13-arm64-labwc.tar.zst
+            build-rootfs/manifest.json
+
+      - name: Attach rootfs to GitHub Release
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber build-rootfs/debian13-arm64-labwc.tar.zst build-rootfs/manifest.json
+          else
+            gh release create "$TAG" build-rootfs/debian13-arm64-labwc.tar.zst build-rootfs/manifest.json \
+              --title "PocketLinux $TAG" --generate-notes
+          fi

@@ -1,0 +1,124 @@
+name: Build & Release APK
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional tag to publish/update a GitHub Release (e.g. v0.2.0)'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  host-tests:
+    name: Host Tests (Stage 1 & 2)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host build and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libwayland-dev libxkbcommon-dev zstd
+
+      - name: Run Stage 1 tests
+        run: ./scripts/test_stage1.sh
+
+      - name: Run Stage 2 tests
+        run: ./scripts/test_stage2.sh
+
+  build-apk:
+    name: Build Signed ARM64 APK
+    runs-on: ubuntu-24.04
+    needs: host-tests
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build zip
+
+      - name: Install Android SDK (API 36, Build-Tools 35.0.0, NDK 29)
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SM" ]]; then
+            SM="$(find "$SDK/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -1)"
+          fi
+          [[ -x "$SM" ]] || { echo "sdkmanager not found under $SDK" >&2; exit 1; }
+          yes | "$SM" --licenses >/dev/null || true
+          "$SM" "platforms;android-36" "build-tools;35.0.0" "ndk;29.0.14206865"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK/ndk/29.0.14206865" >> "$GITHUB_ENV"
+
+      - name: Prepare signing keystore
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          SIGNING_KS_PASS: ${{ secrets.SIGNING_KS_PASS }}
+        run: |
+          mkdir -p "$HOME/.android"
+          if [[ -n "${SIGNING_KEYSTORE_B64:-}" ]]; then
+            echo "$SIGNING_KEYSTORE_B64" | base64 -d > "$HOME/.android/release.keystore"
+            echo "POCKETLINUX_KEYSTORE=$HOME/.android/release.keystore" >> "$GITHUB_ENV"
+            echo "POCKETLINUX_KS_PASS=${SIGNING_KS_PASS}" >> "$GITHUB_ENV"
+            echo "POCKETLINUX_RELEASE=1" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v -keystore "$HOME/.android/debug.keystore" \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=PocketLinux Debug,O=PocketLinux,C=US"
+          fi
+
+      - name: Build APK
+        run: ./scripts/build_apk.sh
+
+      - name: Verify APK signature, native libs, and SHA-256
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build-apk/PocketLinux.apk
+          unzip -l build-apk/PocketLinux.apk | grep lib/
+          (cd build-apk && sha256sum PocketLinux.apk > PocketLinux.apk.sha256)
+          cat build-apk/PocketLinux.apk.sha256
+          ls -lh build-apk/PocketLinux.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketLinux-apk-${{ github.ref_name }}
+          path: |
+            build-apk/PocketLinux.apk
+            build-apk/PocketLinux.apk.sha256
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [[ -n "${DISPATCH_TAG:-}" ]]; then
+            TAG="$DISPATCH_TAG"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" --clobber build-apk/PocketLinux.apk build-apk/PocketLinux.apk.sha256
+          else
+            gh release create "$TAG" build-apk/PocketLinux.apk build-apk/PocketLinux.apk.sha256 \
+              --title "PocketLinux $TAG" --generate-notes
+          fi

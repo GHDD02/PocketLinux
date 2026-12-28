@@ -52,9 +52,17 @@ PACKAGES=(
 )
 PKG_CSV="$(IFS=,; echo "${PACKAGES[*]}")"
 
-echo "[rootfs] building Debian $SUITE (arm64) via mmdebstrap --mode=unshare..."
+if [[ "$(id -u)" -eq 0 ]]; then
+  MM_MODE="root"
+elif unshare -Ur true 2>/dev/null; then
+  MM_MODE="unshare"
+else
+  MM_MODE="root"
+fi
+
+echo "[rootfs] building Debian $SUITE (arm64) via mmdebstrap --mode=$MM_MODE..."
 mmdebstrap \
-  --mode=unshare \
+  --mode="$MM_MODE" \
   --architectures=arm64 \
   --variant=minbase \
   --include="$PKG_CSV" \
