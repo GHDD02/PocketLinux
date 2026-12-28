@@ -9,6 +9,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
+#include <unistd.h>
 
 #include "arch.hpp"
 #include "elf_loader.hpp"
@@ -16,6 +17,7 @@
 #include "path.hpp"
 #include "rt_util.hpp"
 #include "state.hpp"
+#include "seccomp.hpp"
 #include "sysvshm.hpp"
 
 namespace plx {
@@ -694,8 +696,21 @@ long dispatch_syscall(ucontext_t* uc) {
 
 }  // namespace plx
 
-extern "C" void plx_on_sigsys(int, siginfo_t*, void* ucv) {
+extern "C" void plx_on_sigsys(int, siginfo_t* info, void* ucv) {
     auto* uc = static_cast<ucontext_t*>(ucv);
+    // Android can already have a process-wide filter. Never retry a platform
+    // denial from this SA_NODEFER handler: doing so recurses until SIGSEGV.
+    if (info->si_code <= 0) return;
+    bool ours = info->si_errno == plx::kDispatchTag;
+    if (plx::g_state.verbose && plx::uc_nr(uc) != __NR_write) {
+        char number[32];
+        plx::rt_i64_to_dec(plx::uc_nr(uc), number, sizeof(number));
+        plx::rt_log_line(STDERR_FILENO, ours ? "[plx] dispatch " : "[plx] platform denied ", number);
+    }
+    if (!ours) {
+        plx::uc_set_ret(uc, -ENOSYS);
+        return;
+    }
     long ret = plx::dispatch_syscall(uc);
     if (ret != -0x7FFFFFFF) {
         plx::uc_set_ret(uc, ret);

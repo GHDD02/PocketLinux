@@ -97,3 +97,11 @@ jobs:
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - name: Test Android service, guest startup and on-screen Waybar
         run: ./scripts/test_emulator.sh
+      - name: Save the disposable emulator's screen for visual review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-screen
+          path: ${{ runner.temp }}/plx-emulator/frame.png
+          if-no-files-found: ignore
+          retention-days: 1

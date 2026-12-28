@@ -24,6 +24,7 @@ cleanup() {
     tail -25 "$work/avd.log"
     timeout 10 adb shell run-as "$id" cat files/pocketlinux.log || true
     timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/waybar.log || true
+    timeout 10 adb logcat -d -b crash | tail -35 || true
     timeout 10 adb logcat -d -t 2000 | grep -Ei 'PocketLinux|avc: denied|fatal signal|AndroidRuntime|seccomp' | tail -50 || true
   fi
   kill "$emu" 2>/dev/null || true
@@ -63,15 +64,20 @@ lib="$base/lib/x86_64"
 adb shell run-as "$id" mkdir -p files
 adb shell -T "run-as $id $lib/libplxsetup.so --extract - --dest files/rootfs" < "$work/root.tar.zst" >"$work/extract.log"
 tail -3 "$work/extract.log"
+# Isolate loader failures from any Android lifecycle or graphics issues.
+timeout 12 adb shell "run-as $id $lib/libpocketlinux.so -v --root files/rootfs -- /bin/sh -c 'exec /bin/true'" \
+  >"$work/loader.log" 2>&1 || { tail -45 "$work/loader.log"; exit 1; }
+grep 'platform denied' "$work/loader.log" | sort | uniq -c || true
+echo ANDROID_SHELL_PASS
 adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off
 for i in {1..35}; do
-  if adb shell run-as "$id" cat files/pocketlinux.log | grep -q 'the desktop is seen'; then break; fi
+  if adb shell run-as "$id" cat files/pocketlinux.log | grep -Eq 'the desktop is seen|ended with'; then break; fi
   sleep 1
 done
 adb shell run-as "$id" cat files/pocketlinux.log
-adb shell run-as "$id" cat files/pocketlinux.log | grep 'the desktop is seen'
 sleep 1
 adb exec-out screencap -p > "$work/frame.png"
+adb shell run-as "$id" cat files/pocketlinux.log | grep 'the desktop is seen'
 /usr/bin/python3 - "$work/frame.png" <<'PY'
 from PIL import Image
 import sys

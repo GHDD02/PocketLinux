@@ -59,7 +59,7 @@ EOF
 chmod +x "$RFS/tests/outer.sh"
 
 # Compile test binaries (dynamic, using guest glibc/ld-linux!)
-for name in test_paths test_fakeroot test_sysvshm test_guard test_bench test_spawn test_libc test_vfs; do
+for name in test_paths test_fakeroot test_sysvshm test_guard test_bench test_spawn test_libc test_vfs test_platform_trap; do
   gcc -O2 -Wall -pthread "$ROOT/tests/stage1/${name}.c" -o "$RFS/tests/${name}"
   # Copy any extra runtime libraries needed by compiled test
   ldd "$RFS/tests/${name}" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i ~ /^\//) print $i}' | while read -r lib; do
@@ -71,6 +71,7 @@ for name in test_paths test_fakeroot test_sysvshm test_guard test_bench test_spa
 done
 
 echo "=== [1/8] Basic execution (/bin/true, /bin/echo, /bin/sh) ==="
+timeout 10 "$RFS/tests/test_platform_trap" "$PLX" --root "$RFS" -- /tests/test_platform_trap
 "$PLX" --root "$RFS" -- /bin/true
 OUT=$("$PLX" --root "$RFS" -- /bin/echo hello_pocketlinux)
 echo "  echo -> $OUT"

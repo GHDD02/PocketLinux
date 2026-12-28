@@ -2,6 +2,10 @@
 
 namespace plx {
 
+// SECCOMP_RET_DATA identifies our own requests in siginfo_t::si_errno.
+constexpr int kDispatchTag = 0x504c;
+
+
 // Registers SIGSYS handler (via host libc so SA_RESTORER is populated on x86_64)
 // and installs the selective seccomp-BPF filter:
 //   - arch check (AUDIT_ARCH_CURRENT -> else KILL_PROCESS)
