@@ -15,11 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Whether the phone's GPU can draw for Windows. A program of its own finds out (driver/gpu, --probe), since a driver
- * may crash or hang; the answer is kept until the app or Android changes, unless it was no. Without the GPU, Windows'
- * own software renderer draws what needs Direct3D, and everything else is as before.
- */
+/** Probes Android Vulkan in a separate process. Labwc renders the desktop with Pixman. */
 final class Gpu {
     /** For development: no phone's GPU, but this answer. */
     static String pretend;
@@ -71,12 +67,12 @@ final class Gpu {
         return text != null && text.endsWith("\nok");
     }
 
-    /** Whether Windows has to do without it, because it does not fit or the user wants so. False until it is known. */
+    /** Whether Debian has to do without it, because it does not fit or the user wants so. False until it is known. */
     static boolean unfit() {
         return text != null && (!fits() || off);
     }
 
-    private static boolean off;  // as Windows was started
+    private static boolean off;  // as Debian was started
 
     /** Whether the user turned it off: a GPU can fit, and its driver still draw something wrong. */
     static boolean unwanted(Context ctx) {
@@ -87,7 +83,7 @@ final class Gpu {
         ctx.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putBoolean("gpu off", !on).commit();
     }
 
-    /** Before Windows starts: what the user wants counts from now on. */
+    /** Before Debian starts: what the user wants counts from now on. */
     static void decide(Context ctx) {
         off = unwanted(ctx);
     }

@@ -30,7 +30,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The Windows that runs, and what the app knows of it. There is one for the whole app: the desktop
+ * The Debian that runs, and what the app knows of it. There is one for the whole app: the desktop
  * ({@link MainActivity}) comes and goes while {@link SessionService} keeps it running.
  * while {@link SessionService} keeps it running. Everything here is on the main thread, but for what
  * the link calls.
@@ -88,12 +88,12 @@ final class Session implements Link.Listener {
         return link != null && kernel.running();
     }
 
-    /** The DPI of Windows, which stays the same while it runs. */
+    /** The DPI of Debian, which stays the same while it runs. */
     int dpi() {
         return running() ? dpi : 0;
     }
 
-    /** Starts Windows if it does not run, with a display of this size and DPI, and its shell. */
+    /** Starts Debian if it does not run, with a display of this size and DPI, and its shell. */
     void start(int width, int height, int dpi) throws IOException {
         if (running()) return;
         if (link != null) link.close();
@@ -545,7 +545,7 @@ final class Session implements Link.Listener {
     void sendClipboard() {
         if (link == null) return;
         if (!clipboard.hasPrimaryClip()) {
-            // Without focus Android can hide the clip. A real clear must let Windows copy the same text again.
+            // Without focus Android can hide the clip. A real clear must let Debian copy the same text again.
             if (front != null && front.hasWindowFocus()) {
                 shared = null;
                 ++clipVersion;

@@ -77,7 +77,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     }
 
     /**
-     * Another language does not make a new activity, as it would by itself: without the old one Windows would be turned
+     * Another language does not make a new activity, as it would by itself: without the old one Debian would be turned
      * off, or its program started once more.
      */
     @Override
@@ -175,7 +175,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         matchCapture();
     }
 
-    // ---- A mouse or trackpad for Windows alone ----
+    // ---- A mouse or trackpad for Debian alone ----
 
     private TextView captureButton;
 
@@ -241,7 +241,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         matchCapture();
     }
 
-    /** What is typed on a keyboard is for Windows, also when a button had the focus or nothing had. */
+    /** What is typed on a keyboard is for Debian, also when a button had the focus or nothing had. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         if (panel != null && panel.isShown() && !panel.hasFocus() && bar.getVisibility() != View.VISIBLE && PanelView.fromKeyboard(e))
@@ -249,7 +249,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         return super.dispatchKeyEvent(e);
     }
 
-    /** Win, Alt+Tab and the like come to Windows, where Android can leave them to an app (from 17 on). */
+    /** Win, Alt+Tab and the like come to Debian, where Android can leave them to an app (from 17 on). */
     private void captureKeys() {
         if (Build.VERSION.SDK_INT < 37) return;
         WindowManager.LayoutParams at = getWindow().getAttributes();
@@ -282,7 +282,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         return getSharedPreferences("app", MODE_PRIVATE).getBoolean(PREF_SMOOTH_ZOOM, true);
     }
 
-    /** How large Windows shows things: on a phone's screen about twice as large as on a monitor, so that they can be touched. */
+    /** How large Debian shows things: on a phone's screen about twice as large as on a monitor, so that they can be touched. */
     private float scale() {
         if ((getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_DESK) return 1;
         return Math.max(1, getResources().getDisplayMetrics().density / 1.4f);
@@ -294,14 +294,14 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         return Math.min(480, 24 * (int) (4 * scale() + 0.25f));
     }
 
-    /** The DPI that will be used for the next (or new) Windows session. */
+    /** The DPI that will be used for the next (or new) Debian session. */
     protected int configuredDpi() {
         int pct = savedDisplayScale();
         if (pct > 0) return Math.max(96, Math.min(480, Math.round(96f * pct / 100f)));
         return autoDpi();
     }
 
-    /** The DPI for Windows, in the steps it has itself, so that a pixel of its is one of the screen: text is sharp then. */
+    /** The DPI for Debian, in the steps it has itself, so that a pixel of its is one of the screen: text is sharp then. */
     protected int desktopDpi() {
         int running = session.dpi();
         if (running > 0) return running;
@@ -310,7 +310,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         return configuredDpi();
     }
 
-    /** Windows' pixels for the panel. */
+    /** desktop pixels for the panel. */
     protected int[] desktopSize() {
         int w = panel.getWidth(), h = panel.getHeight();
         if (w <= 0 || h <= 0) return new int[] {0, 0};
@@ -335,7 +335,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     }
 
     /**
-     * How far from the sides things have to stay, in Windows' pixels, so that the round corners of the screen do not
+     * How far from the sides things have to stay, in desktop pixels, so that the round corners of the screen do not
      * cut the clock, Start or a window's buttons. 0 on a screen, or in a part of it, that has none.
      */
     protected int edge() {
@@ -458,7 +458,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         refreshMouseDock();
 
         frame.setOnApplyWindowInsetsListener((v, in) -> {
-            // The camera can cover the bar even when Windows uses the whole screen. The handle stays at the edge, above the camera.
+            // The camera can cover the bar even when Debian uses the whole screen. The handle stays at the edge, above the camera.
             all.setTranslationX(Older.camera(in).left);
             v.post(() -> {  // once the size is known
                 handle.setTranslationY(besideCamera(in, v.getHeight()));
@@ -519,7 +519,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         if (panel != null && SystemClock.uptimeMillis() - barLeft > 1000) showBar(true);
     }
 
-    /** Starts a program of Windows, with its arguments after tabs. */
+    /** Starts a program of Debian, with its arguments after tabs. */
     void launch(String program) {
         Link l = session.link();
         if (l != null) l.start(program);
@@ -688,7 +688,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
                 .setPositiveButton(R.string.close, null).show();
     }
 
-    /** Windows did not start, or ended. `again` is null where there is nothing to try. */
+    /** Debian did not start, or ended. `again` is null where there is nothing to try. */
     protected void showLost(int title, String why, Runnable again) {
         if (isDestroyed() || isFinishing()) return;
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle(title).setMessage(why).setCancelable(false)

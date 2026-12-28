@@ -80,7 +80,7 @@ final class Setup {
         box.addView(title);
 
         TextView sub = new TextView(activity);
-        sub.setText("Debian 13 (Trixie) ARM64 · Labwc + ALSA/AAudio + Vulkan/Zink");
+        sub.setText("Debian 13 (Trixie) ARM64 · Labwc · Wayland · ALSA");
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         sub.setTextColor(activity.getColor(R.color.faint));
         sub.setPadding(0, dp(4), 0, dp(20));
@@ -179,10 +179,10 @@ final class Setup {
         File vulkanBin = kernel.vulkanBinary();
         File tar = kernel.importTar();
         String abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "?";
-        String gpuInfo = Gpu.fits() ? Gpu.name() + " (Vulkan)"
+        String gpuInfo = Gpu.fits() ? Gpu.name() + " (Vulkan probe)"
                 : (Gpu.unfit() ? "CPU fallback (pixman/llvmpipe)" : "probing...");
         StringBuilder sb = new StringBuilder();
-        sb.append("Stage:   4 (Wayland/Labwc + ALSA/AAudio + Vulkan/Zink)\n");
+        sb.append("Stage:   4 (Wayland/Labwc · Wayland · ALSA)\n");
         sb.append("Android: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
         sb.append("ABI:     ").append(abi).append(", page size: ").append(pageKb).append(" KB\n");
         sb.append("Runtime: ").append(bin.exists() ? "[OK] " : "[MISSING] ").append(bin.getName()).append('\n');

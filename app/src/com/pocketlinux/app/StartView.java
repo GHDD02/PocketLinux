@@ -129,7 +129,7 @@ final class StartView extends View {
             }
         }
         canvas.drawPaint(back);
-        // Windows may take its time: then the robot waves again now and then.
+        // Debian may take its time: then the robot waves again now and then.
         float t = now;
         if (t > END) t = Math.min(END, WAVE + (t - END) % 5);
         float unit = Math.min(getHeight() * .35f, getWidth() * .5f) / 270;

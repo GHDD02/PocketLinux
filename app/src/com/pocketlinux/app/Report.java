@@ -186,7 +186,7 @@ final class Report {
         line(b, "Storage", gb(a.getFilesDir().getUsableSpace()) + " free");
         line(b, "Screen", m.widthPixels + " x " + m.heightPixels + ", " + m.densityDpi + " dpi");
         line(b, "Rootfs", !kernel.installed() ? "not installed" : "Debian 13 (arm64)"
-                + (kernel.hasDriveD() ? ", with /mnt/phone" : ""));
+                + (kernel.hasPhoneStorage() ? ", with /mnt/phone" : ""));
         line(b, "Session", kernel.story());
         b.append("\nGraphics\n").append(Gpu.text()).append('\n');
         String ends = ends(a);

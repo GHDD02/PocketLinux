@@ -30,7 +30,7 @@ final class Kernel {
     private boolean installing;
     private Process proc;
     private String socket;
-    private volatile boolean driveD;
+    private volatile boolean phoneStorage;
     private volatile Integer exit;
     private String why = "?";      // the last session's last words
     static final int LOGS = 3;     // of sessions that are kept
@@ -194,8 +194,8 @@ final class Kernel {
         cmd.add(vulkanBinary().getAbsolutePath());
         cmd.add("--gpu");
         cmd.add(Gpu.unfit() ? "0" : "1");
-        driveD = Older.mayUseFiles(ctx);
-        if (driveD) {
+        phoneStorage = Older.mayUseFiles(ctx);
+        if (phoneStorage) {
             cmd.add("--phone");
             cmd.add(LinuxFiles.storage().getAbsolutePath());
         }
@@ -241,7 +241,7 @@ final class Kernel {
             } catch (InterruptedException ignored) {
                 Thread.currentThread().interrupt();
             }
-        }, "pocketnt-watch").start();
+        }, "pocketlinux-watch").start();
         Log.i(TAG, "started " + cmd);
     }
 
@@ -296,9 +296,9 @@ final class Kernel {
                 + (Gpu.unfit() ? ", without the GPU" : "");
     }
 
-    /** Whether the running session has the phone's storage as drive D:. */
-    boolean hasDriveD() {
-        return driveD;
+    /** Whether the running session has the phone's storage at /mnt/phone. */
+    boolean hasPhoneStorage() {
+        return phoneStorage;
     }
 
     /** Waits for a session that is ending by itself, then tidies up. */

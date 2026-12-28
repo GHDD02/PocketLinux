@@ -40,13 +40,13 @@ final class Link {
         /** Whether a finger that moves drags what is at this place, or scrolls. */
         default void onTouchKind(boolean drags, int x, int y) { }
 
-        /** The pointer's shape, one of Windows' IDC_ numbers. */
+        /** The pointer's shape, one of Win32 IDC_ numbers. */
         default void onPointerShape(int shape) { }
 
-        /** Where the pointer is now, in Windows pixels; buttons: 1 left, 2 right, 4 middle. */
+        /** Where the pointer is now, in Debian pixels; buttons: 1 left, 2 right, 4 middle. */
         default void onCursor(int x, int y, int buttons) { }
 
-        /** Where a mouse can go, in Windows pixels: a program may keep it in. */
+        /** Where a mouse can go, in Debian pixels: a program may keep it in. */
         default void onCursorClip(Rect clip) { }
 
         /** A view's window was closed, or minimized. */
@@ -82,7 +82,7 @@ final class Link {
         /** The user wants the app's menu, or a file, or a web address, opened or shared by an app. */
         default void onHandOver(String verb, String what) { }
 
-        /** Windows was shut down, or is to start again. */
+        /** Debian was shut down, or is to start again. */
         default void onEnded(boolean restart) { }
 
         /** The session closed the connection without saying so. */
@@ -111,7 +111,7 @@ final class Link {
         this.width = width;
         this.height = height;
         this.listener = listener;
-        new Thread(this::run, "pocketnt-link").start();
+        new Thread(this::run, "pocketlinux-link").start();
     }
 
     /** The display has another size now; 0, 0 when nobody sees it. */
@@ -128,7 +128,7 @@ final class Link {
         return (window == 0 ? "z " : "v " + window + " ") + width + " " + height;
     }
 
-    /** Windows was shut down, and said so. */
+    /** Debian was shut down, and said so. */
     boolean ended() {
         return ended;
     }
@@ -314,7 +314,7 @@ final class Link {
     /** Copies a part of the shared frame into the bitmap. The view draws under the same lock. */
     private void copy(int x, int y, int w, int h) {
         if (shared == null || frame == null || w <= 0 || h <= 0) return;
-        // Not copyPixelsFromBuffer: Windows has blue in the lowest byte, a bitmap red, and setPixels swaps them. The highest
+        // Not copyPixelsFromBuffer: Debian has blue in the lowest byte, a bitmap red, and setPixels swaps them. The highest
         // byte may be anything, since the bitmap has no alpha.
         int needed = w * h;
         if (row.length < needed) row = new int[needed];

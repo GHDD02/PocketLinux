@@ -16,7 +16,7 @@ import java.util.Locale;
 import java.util.TreeMap;
 
 /**
- * The language of the app, which need not be the phone's, nor that of Windows. Android keeps the choice and has the same
+ * The language of the app, which need not be the phone's, nor that of Debian. Android keeps the choice and has the same
  * one in its settings, from Android 13 on; before, the app follows the phone.
  */
 final class Language {

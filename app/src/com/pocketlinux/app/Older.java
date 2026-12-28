@@ -131,7 +131,7 @@ final class Older {
 
     // ---- The phone's files ----
 
-    /** Whether Windows may use them, as drive D:. */
+    /** Whether Debian may use them, at /mnt/phone. */
     static boolean mayUseFiles(Context ctx) {
         return TEN ? ctx.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
                 : Environment.isExternalStorageManager();

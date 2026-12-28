@@ -11,7 +11,7 @@ import android.content.pm.ServiceInfo;
 import android.os.Build;
 import android.os.IBinder;
 
-/** Keeps the app, and so Windows, running while the user is elsewhere; its notification leads back. */
+/** Keeps the app, and so Debian, running while the user is elsewhere; its notification leads back. */
 public final class SessionService extends Service {
     private static final String CHANNEL = "session", STOP = "com.pocketlinux.app.STOP", SETUP = "com.pocketlinux.app.SETUP";
     private boolean setup;
@@ -20,7 +20,7 @@ public final class SessionService extends Service {
         start(ctx, null);
     }
 
-    /** While the Windows files are being made, which takes minutes. */
+    /** While the Debian files are being made, which takes minutes. */
     static void startSetup(Context ctx) {
         start(ctx, SETUP);
     }

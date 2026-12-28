@@ -23,8 +23,8 @@ import java.nio.file.Files;
 import java.util.Locale;
 
 /**
- * Files on both sides. Other apps get single files of the Windows drives as content:// addresses, each only by a
- * grant that goes with an intent; what they give to Windows is found on drive D:, or copied to the Downloads folder.
+ * Files on both sides. Other apps get individual Debian files as content:// addresses, each only by a
+ * grant that goes with an intent; what they give to Debian is found under /mnt/phone, or copied to the Downloads folder.
  */
 public final class LinuxFiles extends ContentProvider {
 
@@ -160,12 +160,14 @@ public final class LinuxFiles extends ContentProvider {
     }
 
     /**
-     * The Linux path inside rootfs of a file another app gave: /mnt/phone/... if shared storage is accessible, else /home/user/Downloads/...
+     * The Linux path inside rootfs of a file another app gave: /mnt/phone/... if shared storage is accessible, else /root/Downloads/...
      */
     static String bring(Context ctx, Uri uri, boolean hasPhone) throws IOException {
         File there = hasPhone ? path(ctx, uri) : null;
         if (there != null) return "/mnt/phone/" + there.getPath().substring(storage().getCanonicalPath().length() + 1);
-        File dir = new File(root(ctx), "home/user/Downloads");
+        File dir = new File(root(ctx), "root/Downloads");
+        if (!dir.getCanonicalFile().toPath().startsWith(root(ctx).getCanonicalFile().toPath()))
+            throw new IOException(ctx.getString(R.string.file_elsewhere, dir));
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("mkdir " + dir);
         String name = nameOf(ctx, uri);
         int dot = name.lastIndexOf('.');
@@ -178,7 +180,7 @@ public final class LinuxFiles extends ContentProvider {
         } catch (SecurityException e) {
             throw new IOException(ctx.getString(R.string.file_unreadable));
         }
-        return "/home/user/Downloads/" + to.getName();
+        return "/root/Downloads/" + to.getName();
     }
 
     /** Where a file is on the shared storage, if it is there and may be read. */

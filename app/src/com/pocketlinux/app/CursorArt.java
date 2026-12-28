@@ -7,7 +7,7 @@ import android.graphics.RectF;
 
 /**
  * Draws the pointer of the virtual mouse itself, in a square of 24 by 24 units, from the shapes
- * Windows names with IDC_ numbers. Each shape has a hot spot, the point that sits on the pointer.
+ * Debian names with IDC_ numbers. Each shape has a hot spot, the point that sits on the pointer.
  * The shapes are our own: a dark pointer or a white one with a dark edge, whichever stands out.
  */
 final class CursorArt {

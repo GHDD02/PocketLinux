@@ -181,7 +181,7 @@ public final class MainActivity extends PanelActivity {
         if (seen) Updates.look(this);
         if (!askedForStorage) return;
         askedForStorage = false;
-        if (Older.mayUseFiles(this) && panel != null && session.running() && !session.kernel.hasDriveD())
+        if (Older.mayUseFiles(this) && panel != null && session.running() && !session.kernel.hasPhoneStorage())
             new AlertDialog.Builder(this).setMessage(R.string.drive_about)
                     .setPositiveButton(R.string.drive_restart, (d, w) -> restart())
                     .setNegativeButton(R.string.later, null).show();
@@ -284,7 +284,7 @@ public final class MainActivity extends PanelActivity {
         session.showDesktop(size[0], size[1], edge());
     }
 
-    /** Ends Windows and starts it again. */
+    /** Ends Debian and starts it again. */
     void restart() {
         session.stop();
         launch(null);
@@ -297,7 +297,7 @@ public final class MainActivity extends PanelActivity {
         return s;
     }
 
-    /** Has Windows run, and starts a program if there is one to start. */
+    /** Has Debian run, and starts a program if there is one to start. */
     @Override
     void launch(String program) {
         launch(program, null);
@@ -344,7 +344,7 @@ public final class MainActivity extends PanelActivity {
         start = null;
     }
 
-    /** Once: the notification that leads back to Windows, and turns it off. */
+    /** Once: the notification that leads back to Debian, and turns it off. */
     void askForNotifications() {
         SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
         if (Build.VERSION.SDK_INT < 33 || prefs.getBoolean("asked for notifications", false)
@@ -358,7 +358,7 @@ public final class MainActivity extends PanelActivity {
         showLost(R.string.lost_title, why, () -> launch(null));
     }
 
-    /** Back hides the bar; without it, it leaves the app with Windows still running. */
+    /** Back hides the bar; without it, it leaves the app with Debian still running. */
     @Override
     public void onBackPressed() {
         if (bar != null && bar.getVisibility() == View.VISIBLE) bar.setVisibility(View.GONE);
@@ -434,7 +434,7 @@ public final class MainActivity extends PanelActivity {
 
     private void bring(List<Uri> files, boolean open) {
         Link to = session.link();
-        boolean hasPhone = session.kernel.hasDriveD();
+        boolean hasPhone = session.kernel.hasPhoneStorage();
         new Thread(() -> {
             try {
                 String last = null;

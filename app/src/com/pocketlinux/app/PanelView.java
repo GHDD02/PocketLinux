@@ -32,7 +32,7 @@ import java.util.TreeMap;
 import java.util.function.IntUnaryOperator;
 
 /**
- * Shows the Windows desktop the session host composes and turns touches and keys into
+ * Shows the Debian desktop the session host composes and turns touches and keys into
  * its input events. The desktop is letterboxed into the view; touch coordinates are mapped
  * back into desktop pixels.
  *
@@ -52,7 +52,7 @@ final class PanelView extends View {
     private volatile Bitmap shown;
     private final Rect caret = new Rect(), caretWindow = new Rect();
     private String composing = "";
-    private float unit = 1;  // how many of Windows' pixels one at 96 DPI is
+    private float unit = 1;  // how many of desktop pixels one at 96 DPI is
     private final CursorArt cursorArt = new CursorArt();
 
     PanelView(Context ctx) {
@@ -65,7 +65,7 @@ final class PanelView extends View {
         setBackgroundColor(Color.BLACK);
     }
 
-    /** Input goes to this link from now on, to a Windows of this DPI. */
+    /** Input goes to this link from now on, at this desktop DPI. */
     void attach(Link l, int dpi) {
         link = l;
         unit = dpi / 96f;
@@ -158,7 +158,7 @@ final class PanelView extends View {
         return scale;
     }
 
-    /** The pointer Windows has, drawn where it is on the desktop; our own, since a phone shows none. */
+    /** The pointer Debian has, drawn where it is on the desktop; our own, since a phone shows none. */
     private void drawCursor(Canvas canvas) {
         Bitmap b = shown;
         if (!cursorKnown || b == null || dst.width() == 0 || dst.height() == 0 || cursorX < 0 || cursorY < 0 || cursorShape == 0) return;
@@ -172,7 +172,7 @@ final class PanelView extends View {
         cursorArt.draw(canvas, cursorShape, x, y, size, pressed ? 0.9f : 1f);
     }
 
-    /** What the input method composes, underlined at the caret, as Windows shows it inline. */
+    /** What the input method composes, underlined at the caret, as Debian shows it inline. */
     private void drawComposing(Canvas canvas, float scale) {
         Rect at = caret.isEmpty() ? new Rect(0, 0, 1, (int) (20 * unit)) : caret;
         textPaint.setTextSize(at.height() * 0.8f * scale);
@@ -468,7 +468,7 @@ final class PanelView extends View {
         return horizontal ? (e.getX(0) + e.getX(1)) / 2 : (e.getY(0) + e.getY(1)) / 2;
     }
 
-    // ---- Multi-finger Windows touchpad gestures (3- and 4-finger) ----
+    // ---- Multi-finger touchpad gestures (3- and 4-finger) ----
 
     private static final int VK_TAB = 0x09, VK_SHIFT = 0x10, VK_MENU = 0x12, VK_LWIN = 0x5B;
     private static final int VK_LEFT = 0x25, VK_UP = 0x26, VK_RIGHT = 0x27, VK_DOWN = 0x28;
@@ -609,7 +609,7 @@ final class PanelView extends View {
             padPinch = 0;
             fling.forceFinished(true);
         } else if (Build.VERSION.SDK_INT >= 34 && e.getClassification() == MotionEvent.CLASSIFICATION_PINCH) {
-            // Windows' own trackpads turn the wheel with Ctrl for this.
+            // Translate pinch to Ctrl + scroll.
             for (int i = 0; i < e.getHistorySize(); i++) pinch(e.getHistoricalAxisValue(MotionEvent.AXIS_GESTURE_PINCH_SCALE_FACTOR, i));
             pinch(e.getAxisValue(MotionEvent.AXIS_GESTURE_PINCH_SCALE_FACTOR));
         } else if (fingers == 1) {
@@ -811,7 +811,7 @@ final class PanelView extends View {
 
     private int pointer = PointerIcon.TYPE_ARROW;
 
-    /** The desktop has no pointer of its own: Android's takes the shape Windows wants. */
+    /** The desktop has no pointer of its own: Android's takes the shape Debian wants. */
     void setPointerShape(int shape) {
         cursorShape = shape;
         if (ownPointer()) invalidate();
@@ -842,7 +842,7 @@ final class PanelView extends View {
     // ---- The virtual mouse ----
     //
     // With the mouse on, a finger on the desktop is a trackpad for a pointer of our own, drawn
-    // over the picture where Windows has it: a tap clicks there, a long press holds the left
+    // over the picture where Debian has it: a tap clicks there, a long press holds the left
     // button to drag, two fingers scroll or zoom, and a tap with two fingers is the right
     // button. A dock at the bottom holds the buttons and the wheel. An outside mouse and a pen
     // still point as themselves.
@@ -852,7 +852,7 @@ final class PanelView extends View {
 
     private boolean mouseMode;
     private boolean hardwarePointer;           // a mouse or a pen points
-    private int cursorShape = 1;               // Windows' IDC_* number, as the host last told
+    private int cursorShape = 1;               // Win32 IDC_* number, as the host last told
     private boolean cursorKnown;               // the pointer has been somewhere but the corner
     private float cursorX = -1, cursorY = -1;  // in desktop pixels
     private int virtualButtons;
@@ -1364,7 +1364,7 @@ final class PanelView extends View {
             }
 
             private void send(String s) {
-                // Return arrives as "\n" from some keyboards; Windows edits want a key press.
+                // Return arrives as "\n" from some keyboards; send a key press to the guest.
                 if (latched != 0 && s.length() == 1 && typeKey(s.charAt(0))) return;
                 String[] lines = s.split("\n", -1);
                 for (int i = 0; i < lines.length; i++) {
@@ -1375,7 +1375,7 @@ final class PanelView extends View {
 
             @Override
             public boolean deleteSurroundingText(int before, int after) {
-                // The preedit is drawn locally. Surrounding text belongs to Windows.
+                // The preedit is drawn locally. Surrounding text belongs to Debian.
                 if (before < 0 || after < 0 || link == null) return false;
                 for (int i = 0; i < before; i++) link.press(8);
                 for (int i = 0; i < after; i++) link.press(46);
@@ -1393,17 +1393,13 @@ final class PanelView extends View {
 
     private final Map<Integer, Integer> held = new TreeMap<>();  // Android's code and the key that is down
 
-    /**
-     * Keys go down and up as they are, so shortcuts and games see them. Windows has a US layout
-     * here: a character that layout does not give the key is sent as text.
-     */
     /** Whether it comes from a keyboard with letters that is a thing of its own, not from one on the screen. */
     static boolean fromKeyboard(KeyEvent e) {
         InputDevice d = e.getDevice();
         return d != null && !d.isVirtual() && d.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC;
     }
 
-    /** Shortcuts and keys without a character are for Windows. The input method gets the others first, and while it composes, all. */
+    /** Shortcuts and keys without a character are for Debian. The input method gets the others first, and while it composes, all. */
     @Override
     public boolean onKeyPreIme(int keyCode, KeyEvent event) {
         if (link == null || !fromKeyboard(event) || event.isSystem()) return super.onKeyPreIme(keyCode, event);
@@ -1534,7 +1530,7 @@ final class PanelView extends View {
         return 0;
     }
 
-    /** Windows' code of a key, 0 if it has none here. */
+    /** Win32 virtual key code, 0 if it has none here. */
     private static int virtualKey(int keyCode) {
         if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_Z) return 'A' + keyCode - KeyEvent.KEYCODE_A;
         if (keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_9) return '0' + keyCode - KeyEvent.KEYCODE_0;
