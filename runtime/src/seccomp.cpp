@@ -164,6 +164,12 @@ void install_seccomp_and_signals() {
         __NR_sendmsg,
         __NR_getsockopt,
 
+#if defined(__x86_64__)
+        // x86_64 glibc uses the older interfaces for D-Bus and Wayland.
+        __NR_dup2,
+        __NR_poll,
+        __NR_epoll_wait,
+#endif
         // Legacy non-*at syscalls (x86_64 glibc)
 #ifdef __NR_open
         __NR_open,

@@ -300,6 +300,24 @@ long dispatch_syscall(ucontext_t* uc) {
     const long a5 = uc_arg(uc, 5);
 
     switch (nr) {
+#if defined(__x86_64__)
+        // Match the interfaces used by Bionic and ARM64 glibc. dup2(fd, fd)
+        // checks the descriptor but preserves FD_CLOEXEC, unlike dup3.
+        case __NR_dup2: {
+            int from = static_cast<int>(a0), to = static_cast<int>(a1);
+            if (from != to) return raw_syscall3(__NR_dup3, from, to, 0);
+            long flags = raw_syscall3(__NR_fcntl, from, F_GETFD, 0);
+            return flags < 0 ? flags : to;
+        }
+        case __NR_poll: {
+            int ms = static_cast<int>(a2);
+            struct timespec timeout{ms / 1000, (ms % 1000) * 1000000L};
+            return raw_syscall5(__NR_ppoll, a0, a1,
+                                ms < 0 ? 0 : reinterpret_cast<long>(&timeout), 0, 8);
+        }
+        case __NR_epoll_wait:
+            return raw_syscall6(__NR_epoll_pwait, a0, a1, a2, a3, 0, 8);
+#endif
         // ---- Path *at syscalls ----
         case __NR_openat:
             return handle_openat(static_cast<int>(a0), reinterpret_cast<const char*>(a1),

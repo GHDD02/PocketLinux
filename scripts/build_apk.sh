@@ -40,6 +40,11 @@ if [[ "$ID" == com.pocketlinux.app.test ]]; then
   sed -i.bak 's|android:label="@string/app_name"|android:label="PocketLinux Test"|' "$OUT/AndroidManifest.xml"
   rm "$OUT/AndroidManifest.xml.bak"
 fi
+EXTRA_TESTS=()
+if [[ "$ABI" == x86_64 ]]; then
+  sed -i '/<\/manifest>/i\    <instrumentation android:name="com.pocketlinux.app.RestartTest" android:targetPackage="com.pocketlinux.app.test" />' "$OUT/AndroidManifest.xml"
+  EXTRA_TESTS+=("$ROOT/tests/android/RestartTest.java")
+fi
 "$BT/aapt2" compile --dir "$ROOT/app/res" -o "$OUT/res/compiled.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" \
   --manifest "$OUT/AndroidManifest.xml" --rename-manifest-package "$ID" --java "$OUT/gen" \
@@ -47,7 +52,7 @@ fi
   "$OUT/res/compiled.zip"
 
 "$JAVAC" --release 17 -nowarn -classpath "$ANDROID_JAR" -d "$OUT/classes" \
-  $(find "$ROOT/app/src" "$OUT/gen" -name '*.java')
+  "${EXTRA_TESTS[@]}" $(find "$ROOT/app/src" "$OUT/gen" -name '*.java')
 # Run the real Android-side parser on the JVM before packaging. The test
 # never opens an Android socket and its classes stay outside classes.dex.
 "$JAVAC" --release 17 -classpath "$ANDROID_JAR:$OUT/classes" -d "$OUT/tests" \

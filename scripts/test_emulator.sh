@@ -91,3 +91,8 @@ assert panel > 1000 and menu > 100, "Waybar missing from Android surface"
 PY
 adb shell dumpsys activity services "$id" | grep 'isForeground=true'
 echo "ANDROID_DESKTOP_PASS"
+
+# Isolate the repeated start/stop sequence from the screenshot run.
+adb shell am force-stop "$id"
+timeout 95 adb shell am instrument -w "$id/com.pocketlinux.app.RestartTest" | tee "$work/restart.log"
+grep -q 'result=ANDROID_RESTART_PASS' "$work/restart.log"
