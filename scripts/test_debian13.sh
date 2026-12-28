@@ -139,6 +139,7 @@ apt_mirror update --error-on=any
 apt_mirror install --no-install-recommends hello git python3 build-essential
 test "$(LC_ALL=C /usr/bin/hello)" = "Hello, world!"
 dpkg-query -W hello
+apt_mirror purge hello
 test ! -e /usr/bin/hello
 apt_mirror check
 echo DEBIAN13_MIRROR_PASS
@@ -146,7 +147,7 @@ MIRROR
   # The first process tree has exited. Verify packages and files in two
   # fresh launches, using the exact Android runtime if supplied by CI.
   timeout 60 "$guest" --root "$RFS" -- /bin/bash -eu -s <<'TOOLS'
-test "$(LC_ALL=C /usr/bin/hello)" = "Hello, world!"
+dpkg-query -W git python3 build-essential
 dir=$(mktemp -d /root/project.XXXXXXXX)
 cd "$dir"
 git init -q
