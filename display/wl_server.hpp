@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include <deque>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -77,13 +78,19 @@ private:
     };
 
     struct ShmPool {
+        ShmPool(int fd, uint8_t* data, size_t size) : fd(fd), data(data), size(size) {}
+        ~ShmPool();
+        ShmPool(const ShmPool&) = delete;
+        ShmPool& operator=(const ShmPool&) = delete;
         int fd = -1;
         uint8_t* data = nullptr;
         size_t size = 0;
     };
 
     struct Buffer {
-        uint32_t pool_id = 0;
+        // A wl_buffer remains valid after wl_shm_pool.destroy, even if the
+        // client reuses the pool's protocol ID for a different object.
+        std::shared_ptr<ShmPool> pool;
         int32_t offset = 0;
         int32_t width = 0;
         int32_t height = 0;
@@ -125,7 +132,7 @@ private:
         std::vector<uint8_t> in_buf;
         std::deque<int> in_fds;
         std::unordered_map<uint32_t, Obj> objs;
-        std::unordered_map<uint32_t, ShmPool> pools;
+        std::unordered_map<uint32_t, std::shared_ptr<ShmPool>> pools;
         std::unordered_map<uint32_t, Buffer> buffers;
         std::unordered_map<uint32_t, Surface> surfaces;
         std::unordered_map<uint32_t, DataSource> sources;

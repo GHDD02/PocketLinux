@@ -68,6 +68,11 @@ uint64_t now_us() {
 
 }  // namespace
 
+WlServer::ShmPool::~ShmPool() {
+    if (data) munmap(data, size);
+    if (fd >= 0) close(fd);
+}
+
 uint32_t WlServer::now_ms() {
     struct timespec ts{};
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -166,10 +171,6 @@ void WlServer::destroy_client(size_t idx) {
     Client* c = clients_[idx];
     if (c->clip_pipe.fd >= 0) close(c->clip_pipe.fd);
     for (int fd : c->in_fds) close(fd);
-    for (auto& kv : c->pools) {
-        if (kv.second.data && kv.second.data != MAP_FAILED) munmap(kv.second.data, kv.second.size);
-        if (kv.second.fd >= 0) close(kv.second.fd);
-    }
     if (c->fd >= 0) close(c->fd);
     delete c;
     clients_.erase(clients_.begin() + static_cast<ptrdiff_t>(idx));
@@ -423,9 +424,7 @@ void WlServer::blit_surface(Client& c, uint32_t surface_id, Surface& surf) {
     auto bit = c.buffers.find(surf.attached_buf);
     if (bit == c.buffers.end()) return;
     const Buffer& buf = bit->second;
-    auto pit = c.pools.find(buf.pool_id);
-    if (pit == c.pools.end() || !pit->second.data) return;
-    const ShmPool& pool = pit->second;
+    const ShmPool& pool = *buf.pool;
 
     if (buf.width <= 0 || buf.height <= 0 || buf.stride <= 0 || buf.offset < 0) return;
     size_t need_bytes = static_cast<size_t>(buf.offset) + static_cast<size_t>(buf.stride) * static_cast<size_t>(buf.height);
@@ -604,40 +603,41 @@ void WlServer::dispatch_request(Client& c, uint32_t obj_id, uint16_t opcode, con
                     return;
                 }
                 c.objs[pool_id] = {ObjKind::ShmPool, 0, 1};
-                c.pools[pool_id] = {fd, static_cast<uint8_t*>(p), static_cast<size_t>(size)};
+                c.pools[pool_id] = std::make_shared<ShmPool>(fd, static_cast<uint8_t*>(p), static_cast<size_t>(size));
             }
             break;
         }
         case ObjKind::ShmPool: {
             auto pit = c.pools.find(obj_id);
+            if (pit == c.pools.end()) return;
+            ShmPool& pool = *pit->second;
             if (opcode == 0) {  // create_buffer(id, off, w, h, stride, fmt)
                 uint32_t buf_id = 0, fmt = 0;
                 int32_t off = 0, w = 0, h = 0, stride = 0;
                 if (!in.read_u32(buf_id) || !in.read_i32(off) || !in.read_i32(w) ||
                     !in.read_i32(h) || !in.read_i32(stride) || !in.read_u32(fmt)) return;
-                c.objs[buf_id] = {ObjKind::Buffer, obj_id, 1};
-                c.buffers[buf_id] = {obj_id, off, w, h, stride, fmt};
-            } else if (opcode == 1) {  // destroy
-                if (pit != c.pools.end()) {
-                    if (pit->second.data && pit->second.data != MAP_FAILED) munmap(pit->second.data, pit->second.size);
-                    if (pit->second.fd >= 0) close(pit->second.fd);
-                    c.pools.erase(pit);
+                if (off < 0 || w <= 0 || h <= 0 || stride <= 0 || w > stride / 4 ||
+                    static_cast<uint64_t>(off) + static_cast<uint64_t>(stride) * h > pool.size) {
+                    send_error(c, obj_id, 1, "invalid shm buffer dimensions");
+                    return;
                 }
+                c.objs[buf_id] = {ObjKind::Buffer, obj_id, 1};
+                c.buffers[buf_id] = {pit->second, off, w, h, stride, fmt};
+            } else if (opcode == 1) {  // destroy
+                c.pools.erase(pit);
                 c.objs.erase(obj_id);
                 send_delete_id(c, obj_id);
             } else if (opcode == 2) {  // resize(size)
                 int32_t new_size = 0;
-                if (!in.read_i32(new_size) || new_size <= 0 || pit == c.pools.end()) return;
-                if (pit->second.data && pit->second.data != MAP_FAILED) munmap(pit->second.data, pit->second.size);
-                void* p = mmap(nullptr, static_cast<size_t>(new_size), PROT_READ, MAP_SHARED, pit->second.fd, 0);
+                if (!in.read_i32(new_size) || new_size <= 0 || static_cast<size_t>(new_size) <= pool.size) return;
+                void* p = mmap(nullptr, static_cast<size_t>(new_size), PROT_READ, MAP_SHARED, pool.fd, 0);
                 if (p == MAP_FAILED) {
-                    pit->second.data = nullptr;
-                    pit->second.size = 0;
                     send_error(c, obj_id, 2, "shm resize mmap failed");
                     return;
                 }
-                pit->second.data = static_cast<uint8_t*>(p);
-                pit->second.size = static_cast<size_t>(new_size);
+                munmap(pool.data, pool.size);
+                pool.data = static_cast<uint8_t*>(p);
+                pool.size = static_cast<size_t>(new_size);
             }
             break;
         }

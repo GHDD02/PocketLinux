@@ -2,6 +2,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <sys/mman.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -14,6 +15,10 @@
 static const key_t session_key = 0x504c58;
 
 static int session(const char *role) {
+    sigset_t blocked;
+    assert(sigprocmask(SIG_SETMASK, NULL, &blocked) == 0);
+    assert(!sigismember(&blocked, SIGCHLD) && !sigismember(&blocked, SIGTERM));
+    assert(!sigismember(&blocked, SIGINT) && !sigismember(&blocked, SIGPIPE));
     if (!strcmp(role, "peer")) {
         int id = shmget(session_key, 0, 0);
         assert(id >= 0);

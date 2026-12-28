@@ -116,11 +116,12 @@ static void commit_solid(struct App* app, int w, int h, uint32_t xrgb) {
 
     struct wl_shm_pool* pool = wl_shm_create_pool(app->shm, fd, (int32_t)sz);
     struct wl_buffer* buf = wl_shm_pool_create_buffer(pool, 0, w, h, stride, WL_SHM_FORMAT_XRGB8888);
+    // wlroots destroys the pool object before committing its buffers.
+    wl_shm_pool_destroy(pool);
+    close(fd);
     wl_surface_attach(app->surface, buf, 0, 0);
     wl_surface_damage_buffer(app->surface, 0, 0, w, h);
     wl_surface_commit(app->surface);
-    wl_shm_pool_destroy(pool);
-    close(fd);
     wl_display_flush(app->display);
 }
 

@@ -19,6 +19,7 @@
 #include "../runtime/src/sysvshm.hpp"
 #include "link_server.hpp"
 #include "wl_server.hpp"
+#include "xwayland_auth.hpp"
 
 namespace {
 
@@ -130,6 +131,7 @@ pid_t spawn_guest(const std::string& runtime,
                   const std::string& log_path,
                   int dpi,
                   int shm_table_fd,
+                  const plx_disp::XwaylandAuth& x11,
                   bool gpu_enabled,
                   const std::vector<std::string>& guest_cmd) {
     pid_t pid = fork();
@@ -139,6 +141,11 @@ pid_t spawn_guest(const std::string& runtime,
     }
     if (pid == 0) {
         setpgid(0, 0);
+        // The host consumes signals via signalfd. A guest needs its own
+        // SIGCHLD notifications and must respond to normal termination.
+        sigset_t empty;
+        sigemptyset(&empty);
+        if (sigprocmask(SIG_SETMASK, &empty, nullptr) < 0) _exit(127);
         // Clean child environment for Debian 13 Wayland / Labwc session.
         clearenv();
         setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
@@ -153,6 +160,7 @@ pid_t spawn_guest(const std::string& runtime,
         setenv("WLR_BACKENDS", "wayland", 1);
         setenv("WLR_RENDERER", "pixman", 1);
         setenv("WLR_NO_HARDWARE_CURSORS", "1", 1);
+        x11.set_guest_environment();
         setenv("POCKETLINUX_DPI", std::to_string(dpi).c_str(), 1);
         if (gpu_enabled) {
             setenv("POCKETLINUX_GPU", "1", 1);
@@ -318,6 +326,11 @@ int main(int argc, char** argv) {
 
     plx_disp::LinkServer link;
     plx_disp::WlServer wl(link, width, height, dpi);
+    plx_disp::XwaylandAuth x11;
+    if (access((root + "/usr/bin/Xwayland").c_str(), X_OK) == 0 && !x11.start(root)) {
+        perror("[host] could not prepare Xwayland authorization");
+        return 1;
+    }
 
     std::string wl_sock = root + "/run/user/0/wayland-pocket";
     std::string ctrl_sock = root + "/run/pocket/control.sock";
@@ -332,7 +345,7 @@ int main(int argc, char** argv) {
     cb.on_focus = [&]() { wl.on_focus(); };
     cb.on_spawn = [&](const std::string& cmd) {
         if (!cmd.empty()) {
-            spawn_guest(runtime, root, phone, log_path, dpi, shm_table_fd, gpu_enabled, {"/bin/sh", "-c", cmd});
+            spawn_guest(runtime, root, phone, log_path, dpi, shm_table_fd, x11, gpu_enabled, {"/bin/sh", "-c", cmd});
         }
     };
     cb.on_dns = [&](const std::string& dns_csv) {
@@ -360,7 +373,7 @@ int main(int argc, char** argv) {
         spawn_vulkan_daemon(vulkan_bin, vk_sock_path, gpu_enabled, vk_pid);
     }
 
-    pid_t guest_pid = spawn_guest(runtime, root, phone, log_path, dpi, shm_table_fd, gpu_enabled, guest_cmd);
+    pid_t guest_pid = spawn_guest(runtime, root, phone, log_path, dpi, shm_table_fd, x11, gpu_enabled, guest_cmd);
     if (guest_pid < 0) {
         if (vk_pid > 0) {
             kill(vk_pid, SIGTERM);

@@ -40,6 +40,7 @@ add_executable(pocketlinux_host
   display/main.cpp
   display/link_server.cpp
   display/wl_server.cpp
+  display/xwayland_auth.cpp
 )
 target_include_directories(pocketlinux_host PRIVATE display)
 target_compile_options(pocketlinux_host PRIVATE
