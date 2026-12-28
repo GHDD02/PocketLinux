@@ -426,6 +426,15 @@ void WlServer::blit_surface(Client& c, uint32_t surface_id, Surface& surf) {
     const Buffer& buf = bit->second;
     const ShmPool& pool = *buf.pool;
 
+    // Labwc supplies separate cursor surfaces. Only a desktop toplevel
+    // belongs in Link's framebuffer and can receive keyboard focus.
+    if (!surf.xdg_toplevel_id) {
+        WlMsgOut release(surf.attached_buf, 0);
+        send_msg(c, release);
+        surf.has_pending_buf = false;
+        return;
+    }
+
     if (buf.width <= 0 || buf.height <= 0 || buf.stride <= 0 || buf.offset < 0) return;
     size_t need_bytes = static_cast<size_t>(buf.offset) + static_cast<size_t>(buf.stride) * static_cast<size_t>(buf.height);
     if (need_bytes > pool.size) return;
@@ -471,6 +480,9 @@ void WlServer::blit_surface(Client& c, uint32_t surface_id, Surface& surf) {
 
     if (!surf.presented) {
         surf.presented = true;
+        // wlroots can create its nested output at 1280x720 before handling
+        // the first configure. Repeat the requested size once after mapping.
+        if (buf.width != width_ || buf.height != height_) send_configure(c, surface_id);
         c.active_toplevel_surface = surface_id;
         send_enter_if_needed(c, surface_id);
     }

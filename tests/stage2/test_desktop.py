@@ -16,9 +16,11 @@ AUTOSTART = """#!/bin/sh
 echo "$WAYLAND_DISPLAY $DISPLAY" > /tmp/desktop-started
 xkbcomp -xkb "$DISPLAY" /tmp/desktop-keymap.xkb >/tmp/desktop-x11.log 2>&1 &
 foot -o colors.background=175c73 /bin/sh -c '
+    wlr-randr > /tmp/desktop-initial
     echo PocketLinux
     read -r line
     echo "$line" > /tmp/desktop-input
+    wlr-randr > /tmp/desktop-outputs
     sleep 30
 ' >/tmp/desktop-foot.log 2>&1 &
 """
@@ -33,7 +35,7 @@ def run(build, root):
     name = f"plx-desktop-{os.getpid()}"
     host = subprocess.Popen([
         build / "pocketlinux_host", "--root", root, "--runtime", build / "pocketlinux",
-        "--socket", name, "--gpu", "0", "--size", "1280x720", "--dpi", "96",
+        "--socket", name, "--gpu", "0", "--size", "1024x640", "--dpi", "96",
     ])
     fb = None
     fds = []
@@ -49,11 +51,13 @@ def run(build, root):
                         raise
                     time.sleep(0.05)
             link.settimeout(0.2)
-            link.sendall(b"z 1280 720\n")
+            link.sendall(b"z 1024 640\n")
             buf = bytearray()
-            shell = sent = False
+            shell = resizing = sent = False
             keyboard = root / "tmp/desktop-input"
             keymap = root / "tmp/desktop-keymap.xkb"
+            initial = root / "tmp/desktop-initial"
+            outputs = root / "tmp/desktop-outputs"
             while time.monotonic() < deadline:
                 try:
                     lines = recv_lines_and_fds(link, buf, fds)
@@ -66,7 +70,7 @@ def run(build, root):
                         shell = True
                     elif line.startswith("f "):
                         width, height, stride, offset = map(int, line.split()[1:])
-                        if (width, height) != (1280, 720) or not fds:
+                        if (width, height) not in ((1024, 640), (640, 960)) or not fds:
                             raise RuntimeError(f"unexpected framebuffer {line}")
                         if fb is not None:
                             fb.close()
@@ -75,14 +79,19 @@ def run(build, root):
                 # Foot paints a distinctive background. The outer compositor's
                 # first frame alone does not establish that the terminal drew.
                 if shell and not sent and fb is not None and fb[:].count(b"\x73\x5c\x17") > 4096:
-                    print("LABWC_FRAME_PASS", flush=True)
-                    link.sendall(b"t pocketlinux\nk 13 1\nk 13 0\n")
-                    sent = True
+                    if not resizing and initial.exists() and "1024x640 px (current)" in initial.read_text():
+                        print("LABWC_FRAME_PASS", flush=True)
+                        link.sendall(b"z 640 960\n")
+                        resizing = True
+                    elif resizing and (width, height) == (640, 960):
+                        link.sendall(b"t pocketlinux\nk 13 1\nk 13 0\n")
+                        sent = True
                 if sent and keyboard.exists() and keyboard.read_text() == "pocketlinux\n":
-                    if keymap.exists() and b"xkb_symbols" in keymap.read_bytes():
-                        print("DEBIAN13_DESKTOP_PASS labwc pixman foot keyboard Xwayland", flush=True)
+                    if (outputs.exists() and "640x960 px (current)" in outputs.read_text()
+                            and keymap.exists() and b"xkb_symbols" in keymap.read_bytes()):
+                        print("DEBIAN13_DESKTOP_PASS labwc pixman resize foot keyboard Xwayland", flush=True)
                         return
-            raise RuntimeError(f"desktop timeout (shell={shell}, input sent={sent})")
+            raise RuntimeError(f"desktop timeout (shell={shell}, resizing={resizing}, input sent={sent})")
     except Exception:
         for path in sorted((root / "tmp").glob("desktop-*")):
             if path.suffix != ".xkb":
@@ -102,4 +111,7 @@ def run(build, root):
 
 
 if __name__ == "__main__":
-    run(*map(Path, sys.argv[1:]))
+    build, root = map(Path, sys.argv[1:])
+    run(build, root)
+    if any((root / "run/user/0").glob("plx-x11-*")):
+        raise RuntimeError("session Xauthority directory remained after shutdown")
