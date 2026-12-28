@@ -52,7 +52,6 @@ final class PanelView extends View {
     private volatile Bitmap shown;
     private final Rect caret = new Rect(), caretWindow = new Rect();
     private String composing = "";
-    private float unit = 1;  // how many of desktop pixels one at 96 DPI is
     private final CursorArt cursorArt = new CursorArt();
 
     PanelView(Context ctx) {
@@ -65,10 +64,9 @@ final class PanelView extends View {
         setBackgroundColor(Color.BLACK);
     }
 
-    /** Input goes to this link from now on, at this desktop DPI. */
-    void attach(Link l, int dpi) {
+    /** Input is measured in the logical coordinates of the shared frame. */
+    void attach(Link l) {
         link = l;
-        unit = dpi / 96f;
     }
 
     /** When true, zoomed or scaled frames use bilinear filtering; 1:1 frames always stay crisp. */
@@ -141,7 +139,7 @@ final class PanelView extends View {
         if (keyboardHeight > 0) {
             float visibleBottom = getHeight() - keyboardHeight;
             if (!caret.isEmpty()) {
-                float below = top + (caret.bottom + 24 * unit) * scale - visibleBottom;
+                float below = top + (caret.bottom + 24) * scale - visibleBottom;
                 if (below > 0) top -= below;
             } else if (top + h > visibleBottom) {
                 top = Math.max(0, visibleBottom - h);
@@ -174,7 +172,7 @@ final class PanelView extends View {
 
     /** What the input method composes, underlined at the caret, as Debian shows it inline. */
     private void drawComposing(Canvas canvas, float scale) {
-        Rect at = caret.isEmpty() ? new Rect(0, 0, 1, (int) (20 * unit)) : caret;
+        Rect at = caret.isEmpty() ? new Rect(0, 0, 1, 20) : caret;
         textPaint.setTextSize(at.height() * 0.8f * scale);
         Paint.FontMetrics m = textPaint.getFontMetrics();
         float w = textPaint.measureText(composing);
@@ -276,7 +274,7 @@ final class PanelView extends View {
         if (b == null || link == null) return;
         updateDst();
         if (dst.width() == 0) return;
-        float each = b.getWidth() / dst.width(), step = STEP * unit;
+        float each = b.getWidth() / dst.width(), step = STEP;
         if (sideways) leftX += dx * each;
         else leftY += dy * each;
         int nx = (int) (leftX / step), ny = (int) (leftY / step);

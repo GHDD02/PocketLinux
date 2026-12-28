@@ -290,8 +290,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     /** Automatic DPI for this screen when no custom display scale is chosen. */
     protected int autoDpi() {
-        if (Gpu.unfit()) return 96;  // the CPU draws everything: fewer pixels matter more than sharp ones
-        return Math.min(480, 24 * (int) (4 * scale() + 0.25f));
+        return Math.min(192, 24 * (int) (4 * scale() + 0.25f));
     }
 
     /** The DPI that will be used for the next (or new) Debian session. */
@@ -301,7 +300,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         return autoDpi();
     }
 
-    /** The DPI for Debian, in the steps it has itself, so that a pixel of its is one of the screen: text is sharp then. */
+    /** Keep the effective zoom stable for the lifetime of a Debian session. */
     protected int desktopDpi() {
         int running = session.dpi();
         if (running > 0) return running;
@@ -312,13 +311,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     /** desktop pixels for the panel. */
     protected int[] desktopSize() {
-        int w = panel.getWidth(), h = panel.getHeight();
-        if (w <= 0 || h <= 0) return new int[] {0, 0};
-        boolean custom = session.running() ? sessionCustomScale : savedDisplayScale() > 0;
-        if (custom) return new int[] {Math.max(320, w), Math.max(320, h)};
-        float each = Math.max(1, scale() * 96 / desktopDpi());
-        if (each < 1.2f) each = 1;  // things are a little larger or smaller, but sharp
-        return new int[] {Math.max(320, Math.round(w / each)), Math.max(320, Math.round(h / each))};
+        return DesktopGeometry.size(panel.getWidth(), panel.getHeight(), desktopDpi());
     }
 
     /** The largest size of a shape such as 16:9 within another one, turned like that. A shape of 0:0 is any. */
@@ -346,8 +339,8 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         // The lowest line of the clock is 8 pixels above the edge, and the taskbar leaves 12 beside it anyway, at 96 DPI.
         // Black bars around the desktop keep it from the corners, too.
         double beside = Math.max(0, panel.getWidth() / scale - size[0]) / 2, below = Math.max(0, panel.getHeight() / scale - size[1]) / 2;
-        double unit = desktopDpi() / 96.0, up = Math.max(0, r - below - 8 * unit);
-        return (int) Math.max(0, Math.ceil(r - Math.sqrt(r * r - up * up) - beside - 12 * unit));
+        double up = Math.max(0, r - below - 8);
+        return (int) Math.max(0, Math.ceil(r - Math.sqrt(r * r - up * up) - beside - 12));
     }
 
     // ---- The camera and Android's gesture bar ----

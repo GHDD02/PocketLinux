@@ -333,7 +333,7 @@ public final class MainActivity extends PanelActivity {
             showLost(R.string.not_started, e.getMessage(), Kernel.unfit(this) == null ? () -> launch(null) : null);
             return false;
         }
-        panel.attach(session.link(), desktopDpi());
+        panel.attach(session.link());
         // What is on the display already does not come again by itself.
         if (session.link().frame() != null) panel.show(session.link().frame());
         if (hasWindowFocus()) session.link().focus();
