@@ -1,7 +1,4 @@
-// pntgl: Android-side OpenGL ES 3.x probe and triangle self-test daemon.
-// First step toward OpenGL 3+ for Windows programs (mGBA, Teeworlds, etc.):
-// verifies hardware-accelerated EGL + GLES 3.x directly on the phone's GPU
-// before adding the Windows ICD / GLSL translation layer.
+// Android OpenGL ES probe and offscreen triangle test.
 //
 // Usage:
 //   pntgl --probe      prints vendor, renderer, version, glsl, ok

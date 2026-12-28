@@ -1,6 +1,6 @@
 #include "triangle.hpp"
 
-#include "../gpu/spirv.hpp"
+#include "spirv.hpp"
 
 #include <cstdio>
 #include <cstring>

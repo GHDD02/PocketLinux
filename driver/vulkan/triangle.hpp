@@ -1,5 +1,5 @@
 // Minimal end-to-end Vulkan triangle self-test for pntvk (--triangle).
-// Builds vertex/fragment SPIR-V modules with driver/gpu/spirv.hpp, renders a
+// Builds vertex/fragment SPIR-V modules with spirv.hpp, renders a
 // solid red triangle into a 64x64 offscreen RGBA8 image on the phone's real GPU,
 // copies it back to host-visible memory, and verifies center vs. corner pixels.
 #pragma once

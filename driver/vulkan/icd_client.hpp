@@ -1,5 +1,4 @@
-// Portable client-side bridge used by the Windows Vulkan ICD (pntvk.dll) to talk to the
-// kernel's PNVK escape handler (kernel/src/win32k/vulkan.cpp) and the shared command ring.
+// Client shared by the Debian Vulkan ICD and host tests.
 #pragma once
 
 #include <cstdint>
@@ -11,7 +10,7 @@
 
 namespace pntvk {
 
-// Callback invoking the kernel transport (D3DKMTEscape on Windows, or a mock in host tests).
+// Callback for the selected transport.
 // Returns 0 on success, non-zero NTSTATUS / error code on failure.
 using EscapeFn = std::function<i32(Escape&)>;
 

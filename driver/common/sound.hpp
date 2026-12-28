@@ -1,10 +1,4 @@
-// How sound gets from Windows programs to the phone and back. Three parts share this file:
-// the audio library Windows programs load (driver/audio, a Windows DLL), the kernel, and the
-// process that has Android's audio (driver/sound).
-//
-// Every open stream has a ring of frames in memory the whole session shares. The library talks to
-// the kernel's device \Device\PntSound, one handle for a stream; the kernel copies frames into and
-// out of the ring; the sound process mixes what plays, and hands out what it records.
+// Shared ring layout for the Debian ALSA PCM plugin and the Android AAudio daemon.
 #pragma once
 #include <stdint.h>
 

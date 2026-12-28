@@ -1,4 +1,4 @@
-// Minimal desktop GLSL -> GLSL ES 3.00 translator for PocketNT's OpenGL 3+ daemon.
+// Minimal desktop GLSL -> GLSL ES 3.00 translator for PocketLinux's OpenGL 3+ daemon.
 // Translates desktop `#version` headers (110..460, core/compatibility) into `#version 300 es`,
 // adds default precision qualifiers for fragment shaders when missing, and converts simple
 // legacy 1.x qualifiers (`attribute`, `varying`, `gl_FragColor`).

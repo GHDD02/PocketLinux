@@ -1,5 +1,4 @@
-// pntvk: Android-side Vulkan daemon for Windows Vulkan programs (driver/vulkan).
-// Mirrors pntgpu (driver/gpu/server.cpp):
+// Android Vulkan daemon. The single-client transport uses these descriptors.
 //   descriptor 0: SOCK_SEQPACKET control socket to the kernel (queries + memory FD passing)
 //   descriptor 1: shared memfd containing pntvk::Header + pntvk::kRingSize command ring
 //
@@ -139,7 +138,7 @@ struct VulkanDaemon final : ControlHandler, Backend {
 
         VkApplicationInfo app{};
         app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
-        app.pApplicationName = "PocketNT pntvk";
+        app.pApplicationName = "PocketLinux pntvk";
         app.apiVersion = api_version;
 
         VkInstanceCreateInfo ci{};

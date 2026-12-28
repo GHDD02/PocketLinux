@@ -1,5 +1,4 @@
-// How a future Windows Vulkan ICD (vulkan-1.dll / pntvk.dll) talks to the Android Vulkan daemon
-// (pntvk / pntgpu) over a shared memfd ring and SOCK_SEQPACKET socket, matching driver/common/protocol.hpp.
+// The Debian Vulkan ICD talks to the Android daemon over a memfd ring and a SOCK_SEQPACKET socket.
 //
 // Phase 1 covers loader/ICD discovery, physical device queries, instance/device lifecycle, memory
 // and resource creation, and swapchain presentation framing. Every command header is 8-byte aligned.
@@ -42,7 +41,7 @@ struct Header {
     u64 timestamp_frequency;
 };
 
-// D3DKMTEscape / kernel transport request for Vulkan daemon lifecycle.
+// Transport request for Vulkan daemon lifecycle.
 struct Escape {
     static constexpr u32 kMagic = kEscapeMagic;
     enum : u32 {
