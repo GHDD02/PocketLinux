@@ -23,6 +23,10 @@ final class Download {
 
     /** Not for the main thread. sha256 is null for a file that is always the newest. */
     static void get(Context ctx, String address, String sha256, File to, Progress progress) throws IOException {
+        get(ctx, address, sha256, 0, to, progress);
+    }
+
+    static void get(Context ctx, String address, String sha256, long expectedSize, File to, Progress progress) throws IOException {
         File part = new File(to.getPath() + ".part");
         HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
         try {
@@ -32,10 +36,15 @@ final class Download {
             c.setReadTimeout(30000);
             if (c.getResponseCode() != 200) throw new IOException(new URL(address).getHost() + ": " + c.getResponseCode());
             long all = Math.max(c.getContentLengthLong(), 0), done = 0;
+            if (expectedSize > 0) {
+                if (all != 0 && all != expectedSize) throw new IOException(ctx.getString(R.string.program_broken));
+                all = expectedSize;
+            }
             MessageDigest sum = MessageDigest.getInstance("SHA-256");
             try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(part)) {
                 byte[] b = new byte[1 << 16];
                 for (int n; (n = in.read(b)) > 0; ) {
+                    if (all > 0 && done + n > all) throw new IOException(ctx.getString(R.string.program_broken));
                     out.write(b, 0, n);
                     sum.update(b, 0, n);
                     done += n;

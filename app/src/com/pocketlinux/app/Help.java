@@ -12,9 +12,6 @@ import java.util.List;
 
 /** Where users find the project and each other. */
 final class Help {
-    private static final String DISCORD = "https://discord.gg/GJquA7AbEs";
-    private static final String TELEGRAM = "https://t.me/pocketnt";
-
     private Help() { }
 
     static void show(Activity a) {
@@ -32,10 +29,8 @@ final class Help {
         }
         names.add(a.getString(R.string.help_updates, Updates.version(a)));
         does.add(() -> Updates.lookNow(a));
-        names.add(a.getString(R.string.help_discord));
-        does.add(() -> open(a, DISCORD));
-        names.add(a.getString(R.string.help_telegram));
-        does.add(() -> open(a, TELEGRAM));
+        names.add("PocketLinux · GitHub");
+        does.add(() -> open(a, Releases.PROJECT));
         new AlertDialog.Builder(a).setTitle(R.string.help)
                 .setItems(names.toArray(new CharSequence[0]), (d, i) -> does.get(i).run())
                 .setNegativeButton(R.string.close, null).show();

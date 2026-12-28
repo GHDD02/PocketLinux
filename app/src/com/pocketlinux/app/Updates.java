@@ -31,16 +31,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Whether there is a newer PocketNT. At most once a day the app asks GitHub for the address of the latest release, which
+ * Whether there is a newer PocketLinux. At most once a day the app asks GitHub for the address of the latest release, which
  * ends in its version. If that is newer, it reads what has changed, and shows it. The new version is downloaded when the
  * user wants it, and installed by Android, which asks and takes only one with the same signature. It can be turned off.
  */
 final class Updates {
-    private static final String REPO = "everettjf/PocketNT";
-    static final String PAGE = "https://github.com/" + REPO + "/releases/latest";
-    static final String FILE = "PocketNT-update.apk";  // in the cache folder
+    private static final String PAGE = Releases.LATEST;
+    static final String FILE = "PocketLinux-update.apk";  // in the cache folder
     private static final int MOST_NOTES = 1 << 20;
-    private static final Pattern TAG = Pattern.compile("/releases/tag/v(\\d+(?:\\.\\d+)*)$");
     private static final long DAY = 24 * 3600 * 1000L;
 
     /** For development: these are the versions, not those of the app and on the web. */
@@ -68,20 +66,25 @@ final class Updates {
     /** Once a day, and only heard of if there is one. */
     static void look(Activity a) {
         long now = System.currentTimeMillis(), last = prefs(a).getLong("looked for updates", 0);
+        if (!"com.pocketlinux.app".equals(a.getPackageName()) && pretendLatest == null) return;
         if (!on(a) || now >= last && now - last < DAY) return;
         new File(a.getCacheDir(), FILE).delete();
         ask(a, (latest, news) -> {
             if (latest == null) return;  // another time
             prefs(a).edit().putLong("looked for updates", now).apply();
-            if (newer(latest, version(a)) && !latest.equals(prefs(a).getString("skipped update", null))) offer(a, latest, news, true);
+            if (Releases.newer(latest, version(a)) && !latest.equals(prefs(a).getString("skipped update", null))) offer(a, latest, news, true);
         });
     }
 
     /** The user wants to know. */
     static void lookNow(Activity a) {
+        if (!"com.pocketlinux.app".equals(a.getPackageName()) && pretendLatest == null) {
+            Help.open(a, PAGE);
+            return;
+        }
         Toast.makeText(a, R.string.update_looking, Toast.LENGTH_SHORT).show();
         ask(a, (latest, news) -> {
-            if (latest != null && newer(latest, version(a))) {
+            if (latest != null && Releases.newer(latest, version(a))) {
                 offer(a, latest, news, false);
                 return;
             }
@@ -122,18 +125,23 @@ final class Updates {
         shown.setCancelable(false);
         shown.setButton(AlertDialog.BUTTON_NEGATIVE, a.getString(R.string.cancel), (d, w) -> cancelled.set(true));
         shown.show();
-        String address = pretendApk != null ? pretendApk
-                : "https://github.com/" + REPO + "/releases/download/v" + latest + "/PocketNT-" + latest + ".apk";
+        boolean test = pretendApk != null;
+        String address = test ? pretendApk : Releases.apk(latest);
         new Thread(() -> {
             String wrong = null;
             try {
                 File to = new File(a.getCacheDir(), FILE);
-                Download.get(a, address, null, to, (done, all) -> {
-                    if (all > 0) shown.setProgress((int) (done * 100 / all));
+                String sha = test ? null : Releases.apkChecksum(read(address + ".sha256"));
+                if (cancelled.get()) throw new IOException("cancelled");
+                Download.get(a, address, sha, to, (done, all) -> {
+                    if (all > 0) a.runOnUiThread(() -> shown.setProgress((int) (done * 100 / all)));
                     return !cancelled.get();
                 });
                 PackageInfo is = a.getPackageManager().getPackageArchiveInfo(to.getPath(), 0);
-                if (is == null || !is.packageName.equals(a.getPackageName())) throw new IOException(a.getString(R.string.program_broken));
+                if (is == null || !a.getPackageName().equals(is.packageName) || (!test && !latest.equals(is.versionName))) {
+                    to.delete();
+                    throw new IOException(a.getString(R.string.program_broken));
+                }
             } catch (IOException e) {
                 wrong = String.valueOf(e.getMessage());
             }
@@ -145,7 +153,7 @@ final class Updates {
                 if (why == null) install(a);
                 else fail(a, why);
             });
-        }, "pocketnt-update").start();
+        }, "pocketlinux-update").start();
     }
 
     /** Android's installer does the rest. The first time it sends the user to the setting that allows it. */
@@ -175,11 +183,11 @@ final class Updates {
     private static void ask(Activity a, Answer then) {
         new Thread(() -> {
             String latest = pretendLatest != null ? pretendLatest : latest(), mine = version(a);
-            CharSequence news = latest != null && newer(latest, mine) ? news(latest, mine) : null;
+            CharSequence news = latest != null && Releases.newer(latest, mine) ? news(latest, mine) : null;
             a.runOnUiThread(() -> {
                 if (!a.isDestroyed() && !a.isFinishing()) then.is(latest, news);
             });
-        }, "pocketnt-updates").start();
+        }, "pocketlinux-updates").start();
     }
 
     /**
@@ -189,20 +197,14 @@ final class Updates {
     private static CharSequence news(String latest, String mine) {
         String since = null;
         try {
-            String log = read("https://raw.githubusercontent.com/" + REPO + "/v" + latest + "/CHANGELOG.md");
-            StringBuilder b = new StringBuilder();
-            boolean in = false;
-            for (String line : log.split("\n")) {
-                if (line.startsWith("## ")) in = newer(line.substring(3).trim(), mine);
-                if (in) b.append(line).append('\n');
-            }
-            since = b.toString();
+            String log = read("https://raw.githubusercontent.com/" + Releases.REPO + "/v" + latest + "/CHANGELOG.md");
+            since = Releases.changes(log, mine);
         } catch (IOException e) {
             Log.i(Kernel.TAG, "updates: " + e);
         }
         if (since == null || since.isEmpty()) {
             try {
-                since = new JSONObject(read("https://api.github.com/repos/" + REPO + "/releases/tags/v" + latest)).getString("body");
+                since = new JSONObject(read("https://api.github.com/repos/" + Releases.REPO + "/releases/tags/v" + latest)).getString("body");
             } catch (IOException | JSONException e) {
                 Log.i(Kernel.TAG, "updates: " + e);
                 return null;
@@ -247,7 +249,7 @@ final class Updates {
     private static String read(String address) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
         try {
-            c.setRequestProperty("User-Agent", "PocketNT");
+            c.setRequestProperty("User-Agent", "PocketLinux");
             c.setConnectTimeout(10000);
             c.setReadTimeout(10000);
             if (c.getResponseCode() != 200) throw new IOException(c.getURL().getHost() + ": " + c.getResponseCode());
@@ -268,34 +270,16 @@ final class Updates {
             c = (HttpURLConnection) new URL(PAGE).openConnection();
             c.setInstanceFollowRedirects(false);  // where it leads is the answer
             c.setRequestMethod("HEAD");
-            c.setRequestProperty("User-Agent", "PocketNT");
+            c.setRequestProperty("User-Agent", "PocketLinux");
             c.setConnectTimeout(10000);
             c.setReadTimeout(10000);
             c.getResponseCode();
-            Matcher m = TAG.matcher(String.valueOf(c.getHeaderField("Location")));
-            return m.find() ? m.group(1) : null;
+            return Releases.versionAt(c.getHeaderField("Location"));
         } catch (IOException e) {
             Log.i(Kernel.TAG, "updates: " + e);
             return null;
         } finally {
             if (c != null) c.disconnect();
-        }
-    }
-
-    static boolean newer(String a, String b) {
-        String[] x = a.split("\\."), y = b.split("\\.");
-        for (int i = 0; i < Math.max(x.length, y.length); i++) {
-            int d = Integer.compare(number(x, i), number(y, i));
-            if (d != 0) return d > 0;
-        }
-        return false;
-    }
-
-    private static int number(String[] parts, int i) {
-        try {
-            return i < parts.length ? Integer.parseInt(parts[i]) : 0;
-        } catch (NumberFormatException e) {
-            return 0;
         }
     }
 }

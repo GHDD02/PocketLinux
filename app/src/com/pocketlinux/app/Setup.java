@@ -39,7 +39,6 @@ import java.util.Locale;
  */
 final class Setup {
     static final int PICK = 1001;
-    private static final String RELEASE_BASE = "https://github.com/GHDD02/PocketLinux/releases/latest/download/";
 
     private final Activity activity;
     private final Kernel kernel;
@@ -258,11 +257,13 @@ final class Setup {
             File manifestFile = new File(activity.getCacheDir(), "manifest.json");
             File targetTar = new File(extDir, "rootfs.tar.zst");
             try {
-                Download.get(activity, RELEASE_BASE + "manifest.json", null, manifestFile, (d, a) -> !aborted);
+                Download.get(activity, Releases.DOWNLOAD + "manifest.json", null, manifestFile, (d, a) -> !aborted);
                 String json = new String(Files.readAllBytes(manifestFile.toPath()), StandardCharsets.UTF_8);
                 JSONObject obj = new JSONObject(json);
                 String fileName = obj.getString("file");
                 String sha256 = obj.getString("sha256");
+                long bytes = obj.getLong("size");
+                Releases.validateImage(obj.getString("suite"), obj.getString("arch"), fileName, bytes, sha256);
 
                 main.post(() -> {
                     if (busy) {
@@ -273,7 +274,7 @@ final class Setup {
                     }
                 });
 
-                Download.get(activity, RELEASE_BASE + fileName, sha256, targetTar, (got, all) -> {
+                Download.get(activity, Releases.DOWNLOAD + fileName, sha256, bytes, targetTar, (got, all) -> {
                     long mbGot = got / (1024L * 1024L);
                     long mbAll = all / (1024L * 1024L);
                     int pct = all > 0 ? (int) Math.min(100L, got * 100L / all) : 0;

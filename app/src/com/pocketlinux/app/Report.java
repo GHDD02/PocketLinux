@@ -8,7 +8,6 @@ import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
-import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
@@ -39,13 +38,13 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * What somebody else needs to know to find a mistake on this phone: the phone, its GPU, how Windows started and ended, and
+ * What somebody else needs to know to find a mistake on this phone: the phone, its GPU, how Debian started and ended, and
  * the log. What is shown is short enough for a form; the file with it has the whole logs, of the sessions before too. The
  * user sees it before it goes anywhere, and is the one who sends it. Names of the user's files and web addresses are taken
  * out.
  */
 final class Report {
-    private static final String NEW_ISSUE = "https://github.com/everettjf/PocketNT/issues/new";
+    private static final String NEW_ISSUE = Releases.PROJECT + "/issues/new";
     private static final int HEAD = 6000, KEY = 12000, TAIL = 14000;  // of the log; GitHub takes 65536 characters
     private static final int MOST = 3 << 20;  // of a log in the file, from its beginning and from its end; GitHub takes 25 MB
     private static final String FOLDER = "Download/PocketLinux";
@@ -73,15 +72,15 @@ final class Report {
         s.addView(t);
         new AlertDialog.Builder(a).setTitle(R.string.report_title).setView(s)
                 .setPositiveButton(R.string.report_github, (d, w) -> save(a, report, (file, name) -> {
-                    a.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("PocketNT", "```\n" + report + "\n```"));
+                    a.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("PocketLinux", "```\n" + report + "\n```"));
                     if (file == null) Toast.makeText(a, R.string.report_copied, Toast.LENGTH_LONG).show();
-                    if (file == null) Help.open(a, form(a));
+                    if (file == null) Help.open(a, NEW_ISSUE);
                     else new AlertDialog.Builder(a).setTitle(R.string.report_saved).setMessage(a.getString(R.string.report_attach, FOLDER + "/" + name))
-                            .setPositiveButton(R.string.report_open, (e, x) -> Help.open(a, form(a)))
+                            .setPositiveButton(R.string.report_open, (e, x) -> Help.open(a, NEW_ISSUE))
                             .setNegativeButton(R.string.close, null).show();
                 }))
                 .setNeutralButton(R.string.report_share, (d, w) -> save(a, report, (file, name) -> {
-                    Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "PocketNT");
+                    Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "PocketLinux");
                     if (file == null) i.putExtra(Intent.EXTRA_TEXT, report);
                     else i.putExtra(Intent.EXTRA_STREAM, file).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             .setClipData(ClipData.newRawUri(name, file));
@@ -100,7 +99,7 @@ final class Report {
     private static void save(Activity a, String report, Saved then) {
         Context ctx = a.getApplicationContext();
         Kernel kernel = Session.get(a).kernel;
-        String name = "PocketNT-" + Updates.version(ctx) + "-" + Build.MODEL.replaceAll("[^A-Za-z0-9-]+", "-") + "-"
+        String name = "PocketLinux-" + Updates.version(ctx) + "-" + Build.MODEL.replaceAll("[^A-Za-z0-9-]+", "-") + "-"
                 + new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new java.util.Date()) + ".txt";
         new Thread(() -> {
             Uri file = null;
@@ -129,7 +128,7 @@ final class Report {
             out.write(report);
             for (int i = 0; i < Kernel.LOGS; i++) {
                 if (!kernel.log(i).isFile()) continue;
-                out.write("\n\n======== Windows, " + (i == 0 ? "the last start" : "started " + i + " before that") + " ========\n");
+                out.write("\n\n======== Debian, " + (i == 0 ? "the last start" : "started " + i + " before that") + " ========\n");
                 copy(new FileInputStream(kernel.log(i)), kernel.log(i).length(), out);
             }
             // What Android and its drivers said to this app, and what the app said.
@@ -162,14 +161,6 @@ final class Report {
         }
     }
 
-    /** The project's form for a phone, with the lines about the phone filled in. */
-    private static String form(Context ctx) {
-        return Uri.parse(NEW_ISSUE).buildUpon().appendQueryParameter("template", "device.yml")
-                .appendQueryParameter("phone", phone() + ", Android " + Build.VERSION.RELEASE)
-                .appendQueryParameter("chip", chip() + ", " + Gpu.name())
-                .appendQueryParameter("version", Updates.version(ctx)).build().toString();
-    }
-
     private static String phone() {
         return Build.MODEL.toLowerCase(Locale.ROOT).startsWith(Build.MANUFACTURER.toLowerCase(Locale.ROOT))
                 ? Build.MODEL : Build.MANUFACTURER + " " + Build.MODEL;
@@ -185,7 +176,6 @@ final class Report {
         ActivityManager am = a.getSystemService(ActivityManager.class);
         ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
         am.getMemoryInfo(memory);
-        SharedPreferences prefs = a.getSharedPreferences("app", Context.MODE_PRIVATE);  // no version: PocketNT 0.1.2 or older installed it
         DisplayMetrics m = a.getResources().getDisplayMetrics();
         StringBuilder b = new StringBuilder();
         line(b, "PocketLinux", Updates.version(a) + ", in " + a.getResources().getConfiguration().getLocales().get(0).toLanguageTag());
