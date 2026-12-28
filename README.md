@@ -18,9 +18,10 @@ Desktop sessions use `HOME=/root`. With Android storage permission, Debian progr
 ## Runtime and verification
 
 - `libpocketlinux.so` loads ELF64 binaries and scripts. It translates selected system calls through seccomp and SIGSYS, maps guest paths, and implements fakeroot metadata and SysV shared memory. The standalone command uses a minimal Debian environment. The display host clears its environment, sets session variables and passes `--inherit-env`.
-- `libpocketlinux_host.so` connects Labwc to Android using a Wayland bridge and a shared framebuffer. Labwc uses the Pixman CPU renderer. The ALSA plugin transfers audio to the Android AAudio daemon.
+- File creation respects the guest umask. Debian tools can copy extended attributes without overwriting PocketLinux ownership metadata. Programs launched through the same desktop host share a SysV shared memory table. Independent console launches have separate tables.
+- `libpocketlinux_host.so` connects Labwc to Android using a Wayland bridge and a shared framebuffer. Labwc uses the Pixman CPU renderer. Each desktop gets a private Xauthority cookie for local Xwayland clients. The ALSA plugin transfers audio to the Android AAudio daemon.
 - **Experimental Vulkan** supports a subset of ICD operations. The probe and triangle test do not establish full Mesa Zink support. Running arbitrary OpenGL applications through Zink still needs additional Vulkan commands and device tests.
-- The [ARM64 workflow](.github/workflows/test-debian.yml) runs a native Linux console, checks installer recovery and exercises offline APT with the v0.4.0 image. Host tests use stand-ins for the Android display, sound and GPU endpoints. Real Android startup, 16 KiB devices, interactive display and hardware acceleration require separate device tests.
+- The [ARM64 workflow](.github/workflows/test-debian.yml) uses Linux and the v0.4.0 image to check installer recovery, Debian packages, Labwc, Foot and Xwayland. The online mirror test runs on development pushes and manual runs. Android display, audio and GPU endpoints have test doubles. Android startup, 16 KiB devices, touch input and hardware acceleration require separate device tests.
 - The ELF layout check examines loadable segments against 16 KiB boundaries. It does not execute programs on a 16 KiB kernel.
 
 ## Build and test
@@ -36,6 +37,8 @@ Use Linux x86_64 or ARM64, a JDK 21, CMake, Ninja, GCC/G++, Python 3, `zip`, `zl
 
 # Use a trusted Debian 13 archive matching the Linux host CPU.
 ./scripts/test_debian13.sh "$ARCHIVE" "$SHA256"
+# With the PocketLinux desktop image, also exercise the mirror and desktop.
+./scripts/test_debian13.sh "$ARCHIVE" "$SHA256" --online --desktop
 
 # Side-by-side debug APK, saved as build-apk/PocketLinux.apk.
 POCKETLINUX_APP_ID=com.pocketlinux.app.test ./scripts/build_apk.sh
@@ -43,7 +46,10 @@ POCKETLINUX_APP_ID=com.pocketlinux.app.test ./scripts/build_apk.sh
 ./scripts/test_adb_stage1.sh
 ```
 
-The Debian test extracts into a temporary directory, builds a small local package, installs it, upgrades it, purges it and checks package consistency. It uses empty APT sources. Access to Debian mirrors and online updates need separate verification.
+The Debian test extracts into a temporary directory. By default it uses empty APT sources and a local package. It checks installation, upgrade, removal, purge, package scripts, edited configuration files and package consistency.
+
+- `--online` uses a temporary HTTPS source for Debian Trixie and the Debian archive keyring. It updates the index, installs and runs `hello`, then purges it. It copies host DNS settings into the test image and supplies a CA bundle if missing. Set `PLX_TEST_HTTPS_PROXY` if needed. The v0.4.0 archive retains its original HTTP source. The rootfs builder now defaults to HTTPS.
+- `--desktop` runs the image's session script with a test autostart file. It checks the size reported by Labwc before and after a landscape-to-portrait resize, looks for Foot's background pixels in the shared framebuffer, sends text and Enter through the Link protocol and queries Xwayland's keyboard map. This test needs a native PocketLinux image with Labwc, Foot, Xwayland, `wlr-randr` and `xkbcomp`.
 
 To build the ARM64 filesystem with `mmdebstrap` and Zstandard, see [the rootfs workflow](.github/workflows/build-rootfs.yml) and [the build script](scripts/make_debian_rootfs.sh).
 

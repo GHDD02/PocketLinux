@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Respect guest file creation masks, existing permissions, links and inotify watches. Preserve private ownership metadata when copying extended attributes.
+- Share SysV segments across applications launched by the same desktop host and keep independent consoles separate.
+- Exercise package scripts, configuration upgrades and signed HTTPS downloads with Debian 13 APT. Default to HTTPS for new filesystem builds.
+- Restore guest signal delivery, keep Wayland buffers alive after pool destruction and create a private Xauthority cookie per desktop. Test Labwc output, terminal input and Xwayland using the published ARM64 image.
 - Preserve `/root` and `/home` during Debian reinstallation, recover interrupted transfers and validate ARM64 images before switching.
 - Check PocketLinux release metadata, APK hashes, package names and versions. Send users to the PocketLinux issue tracker.
 - Remove obsolete Windows installation resources and Direct3D sources. Add a distinct PocketLinux Test application label.
