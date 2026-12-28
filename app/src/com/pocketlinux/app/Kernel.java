@@ -2,6 +2,9 @@ package com.pocketlinux.app;
 
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
 import android.os.SystemClock;
 import android.system.Os;
 import android.system.OsConstants;
@@ -11,6 +14,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -45,6 +49,14 @@ final class Kernel {
         return new File(ctx.getApplicationInfo().nativeLibraryDir, "libpocketlinux.so");
     }
 
+    File hostBinary() {
+        return new File(ctx.getApplicationInfo().nativeLibraryDir, "libpocketlinux_host.so");
+    }
+
+    File setupBinary() {
+        return new File(ctx.getApplicationInfo().nativeLibraryDir, "libplxsetup.so");
+    }
+
     File root() {
         return new File(ctx.getFilesDir(), "rootfs");
     }
@@ -54,9 +66,14 @@ final class Kernel {
         return new File(ctx.getFilesDir(), "rootfs.importing");
     }
 
-    /** A Debian rootfs archive pushed here with adb. */
+    /** A Debian rootfs archive pushed here with adb (.tar.zst / .tar.gz / .tar). */
     File importTar() {
-        return new File(ctx.getExternalFilesDir(null), "rootfs.tar.zst");
+        File dir = ctx.getExternalFilesDir(null);
+        for (String name : new String[]{"rootfs.tar.zst", "rootfs.tar.gz", "rootfs.tar"}) {
+            File f = new File(dir, name);
+            if (f.isFile()) return f;
+        }
+        return new File(dir, "rootfs.tar.zst");
     }
 
     private File oldRoot() {
@@ -157,6 +174,29 @@ final class Kernel {
         return null;
     }
 
+    private String dnsServers() {
+        try {
+            ConnectivityManager cm = ctx.getSystemService(ConnectivityManager.class);
+            if (cm != null) {
+                Network net = cm.getActiveNetwork();
+                LinkProperties lp = net != null ? cm.getLinkProperties(net) : null;
+                if (lp != null) {
+                    StringBuilder sb = new StringBuilder();
+                    for (InetAddress addr : lp.getDnsServers()) {
+                        String host = addr.getHostAddress();
+                        if (host != null && !host.isEmpty()) {
+                            if (sb.length() > 0) sb.append(',');
+                            sb.append(host);
+                        }
+                    }
+                    if (sb.length() > 0) return sb.toString();
+                }
+            }
+        } catch (RuntimeException ignored) {
+        }
+        return "8.8.8.8,1.1.1.1";
+    }
+
     /**
      * Starts a session with a display of the given size and DPI, ending one that runs.
      */
@@ -165,19 +205,26 @@ final class Kernel {
         nextLog();
         socket = "pocketlinux." + android.os.Process.myPid() + "." + System.nanoTime();
         List<String> cmd = new ArrayList<>();
-        cmd.add(binary().getAbsolutePath());
+        cmd.add(hostBinary().getAbsolutePath());
+        cmd.add("--socket");
+        cmd.add(socket);
         cmd.add("--root");
         cmd.add(root().getAbsolutePath());
+        cmd.add("--runtime");
+        cmd.add(binary().getAbsolutePath());
         driveD = Older.mayUseFiles(ctx);
         if (driveD) {
             cmd.add("--phone");
             cmd.add(LinuxFiles.storage().getAbsolutePath());
         }
+        cmd.add("--size");
+        cmd.add(width + "x" + height);
+        cmd.add("--dpi");
+        cmd.add(String.valueOf(dpi));
+        cmd.add("--dns");
+        cmd.add(dnsServers());
         cmd.add("--log");
         cmd.add(log().getAbsolutePath());
-        cmd.add("-v");
-        cmd.add("--");
-        cmd.add("/bin/sh");
         ProcessBuilder pb = new ProcessBuilder(cmd)
                 .directory(ctx.getFilesDir())
                 .redirectErrorStream(true)
@@ -296,8 +343,10 @@ final class Kernel {
 
     /** Ends kernel processes left behind by an app process that died. */
     void killStrays() {
-        List<String> ours = Arrays.asList(binary().getAbsolutePath(),
-                new File(binary().getParentFile(), "libplxsetup.so").getAbsolutePath());
+        List<String> ours = Arrays.asList(
+                hostBinary().getAbsolutePath(),
+                binary().getAbsolutePath(),
+                setupBinary().getAbsolutePath());
         File[] procs = new File("/proc").listFiles();
         if (procs == null) return;
         int self = android.os.Process.myPid();

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(pocketlinux CXX ASM)
+project(pocketlinux C CXX ASM)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -35,9 +35,36 @@ target_compile_options(pocketlinux PRIVATE
   -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -fno-rtti -fno-exceptions
 )
 
+# Host Wayland bridge + session supervisor (normal Bionic/glibc process, no seccomp).
+add_executable(pocketlinux_host
+  display/main.cpp
+  display/link_server.cpp
+  display/wl_server.cpp
+)
+target_include_directories(pocketlinux_host PRIVATE display)
+target_compile_options(pocketlinux_host PRIVATE
+  -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -fno-rtti -fno-exceptions
+)
+
+# Streaming rootfs archive extractor (.tar.zst / .tar.gz / .tar) with SHA-256 and user.plx.stat xattr.
+add_executable(plxsetup
+  setup/main.cpp
+  setup/third_party/zstddeclib.c
+)
+target_include_directories(plxsetup PRIVATE setup setup/third_party)
+set_source_files_properties(setup/third_party/zstddeclib.c PROPERTIES
+  COMPILE_OPTIONS "-Wno-unused-function;-Wno-unused-parameter;-Wno-sign-compare"
+)
+target_compile_options(plxsetup PRIVATE
+  -Wall -Wextra -Wno-unused-parameter $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti;-fno-exceptions>
+)
+target_link_libraries(plxsetup PRIVATE z)
+
 if(ANDROID)
   # Static binary mapped high at 0x1F00000000 so guest ELF images below it never collide.
   target_link_options(pocketlinux PRIVATE -static -nostdlib++ -Wl,-z,noexecstack -Wl,--image-base=0x1F00000000)
+  target_link_options(pocketlinux_host PRIVATE -static-libstdc++)
+  target_link_options(plxsetup PRIVATE -static-libstdc++)
 
   # Shared Vulkan ICD bridge components (reused from PocketNT v0.2.5).
   add_library(pntvk_bridge STATIC
@@ -66,7 +93,7 @@ if(ANDROID)
   target_link_options(pntsound PRIVATE -static-libstdc++)
   target_link_libraries(pntsound PRIVATE aaudio log)
 else()
-  # Linux host build for Stage 1 verification (x86_64 or aarch64).
+  # Linux host build for Stage 1 & 2 verification (x86_64 or aarch64).
   if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
     target_link_options(pocketlinux PRIVATE -static -no-pie -nostdlib++ -Wl,-z,noexecstack -Wl,--image-base=0x1F00000000)
   else()

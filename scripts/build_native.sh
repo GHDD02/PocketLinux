@@ -14,4 +14,4 @@ cmake -S "$ROOT" -B "$OUT" -G Ninja \
   -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 \
   -DCMAKE_BUILD_TYPE="${BUILD_TYPE:-Release}" >/dev/null
 cmake --build "$OUT"
-echo "[native] $OUT/pocketlinux, $OUT/pntsound, $OUT/pntvk, $OUT/pntgl"
+echo "[native] $OUT/pocketlinux, $OUT/pocketlinux_host, $OUT/plxsetup, $OUT/pntsound, $OUT/pntvk, $OUT/pntgl"

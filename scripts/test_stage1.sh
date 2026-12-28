@@ -57,7 +57,7 @@ chmod +x "$RFS/tests/outer.sh"
 
 # Compile test binaries (dynamic, using guest glibc/ld-linux!)
 for name in test_paths test_fakeroot test_sysvshm test_guard test_bench test_spawn; do
-  gcc -O2 -Wall "$ROOT/tests/stage1/${name}.c" -o "$RFS/tests/${name}"
+  gcc -O2 -Wall -pthread "$ROOT/tests/stage1/${name}.c" -o "$RFS/tests/${name}"
   # Copy any extra runtime libraries needed by compiled test
   ldd "$RFS/tests/${name}" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i ~ /^\//) print $i}' | while read -r lib; do
     if [[ -f "$lib" && ! -f "$RFS$lib" ]]; then

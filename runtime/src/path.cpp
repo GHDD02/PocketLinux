@@ -117,13 +117,12 @@ int map_vpath_to_host(const char* vpath, char* host_out, size_t host_cap, bool* 
 int get_dirfd_vpath(int dirfd, char* vpath_out, size_t cap, bool* host_only) {
     if (host_only) *host_only = false;
     if (dirfd == AT_FDCWD) {
+        char cwd[kMaxPath];
+        long r = raw_syscall2(__NR_getcwd, reinterpret_cast<long>(cwd), sizeof(cwd));
+        if (r >= 0 && host_to_guest_path(cwd, vpath_out, cap) == 0) return 0;
         if (g_state.cwd_vpath[0] == '/') {
             return rt_str_copy(vpath_out, cap, g_state.cwd_vpath) ? 0 : -ENAMETOOLONG;
         }
-        char cwd[kMaxPath];
-        long r = raw_syscall2(__NR_getcwd, reinterpret_cast<long>(cwd), sizeof(cwd));
-        if (r < 0) return static_cast<int>(r);
-        if (host_to_guest_path(cwd, vpath_out, cap) == 0) return 0;
         return rt_str_copy(vpath_out, cap, "/") ? 0 : -ENAMETOOLONG;
     }
     if (dirfd < 0) return -EBADF;

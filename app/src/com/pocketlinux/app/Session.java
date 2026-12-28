@@ -120,7 +120,6 @@ final class Session implements Link.Listener {
         }
         SessionService.start(app);
         told = look();
-        link.start(shell() + (hasShell() ? told : ""));
     }
 
     /** What the shell is told, to start or later. */
@@ -135,12 +134,11 @@ final class Session implements Link.Listener {
     }
 
     boolean hasShell() {
-        return shell().equals("pntshell.exe");
+        return false;
     }
 
-    /** Our shell, or Notepad with a root filesystem that was made without it. */
     String shell() {
-        return new java.io.File(kernel.root(), "Windows/System32/pntshell.exe").isFile() ? "pntshell.exe" : "notepad.exe";
+        return "pocketlinux-session";
     }
 
     void stop() {
@@ -467,7 +465,7 @@ final class Session implements Link.Listener {
                         if (version != clipVersion || target != link) return;
                         picture = uri;
                         shared = null;
-                        clipboard.setPrimaryClip(new ClipData("PocketNT", new String[]{"image/png"}, new ClipData.Item(uri)));
+                        clipboard.setPrimaryClip(new ClipData("PocketLinux", new String[]{"image/png"}, new ClipData.Item(uri)));
                     });
                 } catch (IOException | RuntimeException e) {
                     Log.w(Kernel.TAG, "Cannot export clipboard image", e);
@@ -504,7 +502,7 @@ final class Session implements Link.Listener {
             ++clipVersion;
             picture = null;
             shared = text;
-            clipboard.setPrimaryClip(ClipData.newPlainText("PocketNT", text));
+            clipboard.setPrimaryClip(ClipData.newPlainText("PocketLinux", text));
         });
     }
 

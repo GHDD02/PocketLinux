@@ -33,6 +33,8 @@ sed "s/com\.pocketlinux\.app\.files/$ID.files/" "$ROOT/app/AndroidManifest.xml" 
   "$ROOT/scripts/check_api.py" "$BT/dexdump" "$PLATFORM/data/api-versions.xml" "$OUT/dex/classes.dex"
 
 cp "$ROOT/build/android/pocketlinux" "$OUT/apk/lib/arm64-v8a/libpocketlinux.so"
+cp "$ROOT/build/android/pocketlinux_host" "$OUT/apk/lib/arm64-v8a/libpocketlinux_host.so"
+cp "$ROOT/build/android/plxsetup" "$OUT/apk/lib/arm64-v8a/libplxsetup.so"
 cp "$ROOT/build/android/pntsound" "$OUT/apk/lib/arm64-v8a/libpntsound.so"
 cp "$ROOT/build/android/pntvk" "$OUT/apk/lib/arm64-v8a/libpntvk.so"
 cp "$ROOT/build/android/pntgl" "$OUT/apk/lib/arm64-v8a/libpntgl.so"

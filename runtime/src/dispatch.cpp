@@ -28,7 +28,14 @@ long handle_openat(int dirfd, const char* path, int flags, uint32_t mode) {
     bool follow = (flags & O_NOFOLLOW) == 0;
     int rc = resolve_path(dirfd, path, host, sizeof(host), follow);
     if (rc < 0) return rc;
-    return raw_syscall4(__NR_openat, AT_FDCWD, reinterpret_cast<long>(host), flags, mode);
+    bool creat = (flags & O_CREAT) != 0;
+    uint32_t host_mode = (g_state.fakeroot && creat) ? (mode | 0600u) : mode;
+    long r = raw_syscall4(__NR_openat, AT_FDCWD, reinterpret_cast<long>(host), flags, host_mode);
+    if (r >= 0 && g_state.fakeroot && creat && is_inside_rootfs(host) &&
+        ((mode & 0600u) != 0600u || (mode & 07000u) != 0u)) {
+        sys_fakeroot_fchmod(static_cast<int>(r), mode);
+    }
+    return r;
 }
 
 long handle_newfstatat(int dirfd, const char* path, KernelStat* st, int flags) {
@@ -158,10 +165,42 @@ long handle_unix_sockaddr(long nr, int sockfd, const struct sockaddr* addr, uint
     struct sockaddr_un nsun{};
     nsun.sun_family = AF_UNIX;
     size_t hlen = rt_strlen(host);
-    if (hlen >= sizeof(nsun.sun_path)) return -ENAMETOOLONG;
-    rt_memcpy(nsun.sun_path, host, hlen + 1);
-    return raw_syscall3(nr, sockfd, reinterpret_cast<long>(&nsun),
-                        static_cast<long>(sizeof(sa_family_t) + hlen + 1));
+    if (hlen < sizeof(nsun.sun_path)) {
+        rt_memcpy(nsun.sun_path, host, hlen + 1);
+        return raw_syscall3(nr, sockfd, reinterpret_cast<long>(&nsun),
+                            static_cast<long>(sizeof(sa_family_t) + hlen + 1));
+    }
+    // Host path >= 108 bytes: open parent directory with O_PATH and bind/connect via /proc/self/fd/<fd>/<base>.
+    size_t slash = hlen;
+    while (slash > 0 && host[slash - 1] != '/') --slash;
+    if (slash == 0 || slash == hlen) return -ENAMETOOLONG;
+    const char* base = host + slash;
+    char parent[kMaxPath];
+    if (slash == 1) {
+        parent[0] = '/';
+        parent[1] = '\0';
+    } else {
+        rt_memcpy(parent, host, slash - 1);
+        parent[slash - 1] = '\0';
+    }
+    long dfd = raw_syscall4(__NR_openat, AT_FDCWD, reinterpret_cast<long>(parent), O_PATH | O_CLOEXEC, 0);
+    if (dfd < 0) return dfd;
+    char num[24];
+    rt_u64_to_dec(static_cast<uint64_t>(dfd), num, sizeof(num));
+    nsun.sun_path[0] = '\0';
+    bool fit = rt_str_append(nsun.sun_path, sizeof(nsun.sun_path), "/proc/self/fd/") &&
+               rt_str_append(nsun.sun_path, sizeof(nsun.sun_path), num) &&
+               rt_str_append(nsun.sun_path, sizeof(nsun.sun_path), "/") &&
+               rt_str_append(nsun.sun_path, sizeof(nsun.sun_path), base);
+    if (!fit) {
+        raw_syscall1(__NR_close, dfd);
+        return -ENAMETOOLONG;
+    }
+    size_t plen2 = rt_strlen(nsun.sun_path);
+    long r = raw_syscall3(nr, sockfd, reinterpret_cast<long>(&nsun),
+                          static_cast<long>(sizeof(sa_family_t) + plen2 + 1));
+    raw_syscall1(__NR_close, dfd);
+    return r;
 }
 
 long handle_mprotect_exec(uint64_t addr, uint64_t len, int prot) {
@@ -545,6 +584,14 @@ long dispatch_syscall(ucontext_t* uc) {
             }
             return raw_syscall5(__NR_clone, a0, a1, a2, a3, a4);
         }
+#ifdef __NR_inotify_add_watch
+        case __NR_inotify_add_watch: {
+            char host[kMaxPath];
+            int rc = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a1), host, sizeof(host), true);
+            if (rc < 0) return rc;
+            return raw_syscall3(__NR_inotify_add_watch, a0, reinterpret_cast<long>(host), a2);
+        }
+#endif
         case __NR_prctl:
             if (a0 == PR_SET_SECCOMP) return -ENOSYS;
             if (a0 == PR_GET_SECCOMP) return 0;

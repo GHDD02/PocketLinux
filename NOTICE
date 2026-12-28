@@ -12,3 +12,9 @@ The Android robot in the launcher icon (if reused) is reproduced or modified
 from work created and shared by Google and used according to terms described
 in the Creative Commons 3.0 Attribution License
 (https://creativecommons.org/licenses/by/3.0/).
+
+This repository vendors the single-file Zstandard decoder (setup/third_party/zstddeclib.c
+and setup/third_party/zstd.h) from facebook/zstd v1.5.7
+(https://github.com/facebook/zstd), dual-licensed under BSD-3-Clause and GPL-2.0.
+Copyright (c) Meta Platforms, Inc. and affiliates.
+

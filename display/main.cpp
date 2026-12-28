@@ -1,0 +1,308 @@
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/signalfd.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+#include "link_server.hpp"
+#include "wl_server.hpp"
+
+namespace {
+
+void mkdir_p(const std::string& path, mode_t mode) {
+    std::string cur;
+    for (size_t i = 0; i < path.size(); ++i) {
+        cur.push_back(path[i]);
+        if (path[i] == '/' || i + 1 == path.size()) {
+            if (!cur.empty() && cur != "/") {
+                mkdir(cur.c_str(), mode);
+            }
+        }
+    }
+}
+
+void write_resolv_conf(const std::string& root, const std::string& dns_csv) {
+    std::string etc = root + "/etc";
+    mkdir_p(etc, 0755);
+    std::string content;
+    if (!dns_csv.empty()) {
+        size_t pos = 0;
+        while (pos < dns_csv.size()) {
+            size_t comma = dns_csv.find(',', pos);
+            std::string ip = (comma == std::string::npos) ? dns_csv.substr(pos) : dns_csv.substr(pos, comma - pos);
+            if (!ip.empty()) content += "nameserver " + ip + "\n";
+            if (comma == std::string::npos) break;
+            pos = comma + 1;
+        }
+    }
+    if (content.empty()) {
+        content = "nameserver 8.8.8.8\nnameserver 1.1.1.1\n";
+    }
+    std::string path = etc + "/resolv.conf";
+    int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (fd >= 0) {
+        ssize_t ignored = write(fd, content.data(), content.size());
+        (void)ignored;
+        close(fd);
+    }
+}
+
+pid_t spawn_guest(const std::string& runtime,
+                  const std::string& root,
+                  const std::string& phone,
+                  const std::string& log_path,
+                  int dpi,
+                  const std::vector<std::string>& guest_cmd) {
+    pid_t pid = fork();
+    if (pid < 0) {
+        perror("[host] fork guest");
+        return -1;
+    }
+    if (pid == 0) {
+        setpgid(0, 0);
+        // Clean child environment for Debian 13 Wayland / Labwc session.
+        clearenv();
+        setenv("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", 1);
+        setenv("HOME", "/root", 1);
+        setenv("USER", "root", 1);
+        setenv("LOGNAME", "root", 1);
+        setenv("TERM", "xterm-256color", 1);
+        setenv("LANG", "C.UTF-8", 1);
+        setenv("XDG_RUNTIME_DIR", "/run/user/0", 1);
+        setenv("XDG_SESSION_TYPE", "wayland", 1);
+        setenv("WAYLAND_DISPLAY", "wayland-pocket", 1);
+        setenv("WLR_BACKENDS", "wayland", 1);
+        setenv("WLR_RENDERER", "pixman", 1);
+        setenv("WLR_NO_HARDWARE_CURSORS", "1", 1);
+        setenv("POCKETLINUX_DPI", std::to_string(dpi).c_str(), 1);
+
+        std::vector<std::string> args;
+        args.push_back(runtime);
+        args.push_back("--root");
+        args.push_back(root);
+        if (!phone.empty()) {
+            args.push_back("--phone");
+            args.push_back(phone);
+        }
+        if (!log_path.empty()) {
+            args.push_back("--log");
+            args.push_back(log_path);
+        }
+        args.push_back("--");
+        if (!guest_cmd.empty()) {
+            for (const auto& a : guest_cmd) args.push_back(a);
+        } else {
+            args.push_back("/bin/sh");
+            args.push_back("/usr/local/bin/pocketlinux-session");
+        }
+        std::vector<char*> argv;
+        argv.reserve(args.size() + 1);
+        for (auto& s : args) argv.push_back(s.data());
+        argv.push_back(nullptr);
+        execv(runtime.c_str(), argv.data());
+        perror("[host] execv runtime");
+        _exit(127);
+    }
+    setpgid(pid, pid);
+    return pid;
+}
+
+void usage() {
+    fprintf(stderr,
+            "Usage: pocketlinux-host --socket <name> --root <dir> --runtime <libpocketlinux.so>\n"
+            "                        [--phone <dir>] [--size WxH] [--dpi N] [--dns ip,ip]\n"
+            "                        [--log <file>] [--guest-cmd <prog> [args...]]\n");
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    std::string sock_name;
+    std::string root;
+    std::string runtime;
+    std::string phone;
+    std::string dns;
+    std::string log_path;
+    int width = 1280, height = 720, dpi = 160;
+    std::vector<std::string> guest_cmd;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--socket" && i + 1 < argc) sock_name = argv[++i];
+        else if (a == "--root" && i + 1 < argc) root = argv[++i];
+        else if (a == "--runtime" && i + 1 < argc) runtime = argv[++i];
+        else if (a == "--phone" && i + 1 < argc) phone = argv[++i];
+        else if (a == "--dns" && i + 1 < argc) dns = argv[++i];
+        else if (a == "--log" && i + 1 < argc) log_path = argv[++i];
+        else if (a == "--dpi" && i + 1 < argc) dpi = atoi(argv[++i]);
+        else if (a == "--size" && i + 1 < argc) {
+            int w = 0, h = 0;
+            if (sscanf(argv[++i], "%dx%d", &w, &h) == 2 && w > 0 && h > 0) {
+                width = w;
+                height = h;
+            }
+        } else if (a == "--guest-cmd") {
+            for (int j = i + 1; j < argc; ++j) guest_cmd.push_back(argv[j]);
+            break;
+        } else if (a == "--help" || a == "-h") {
+            usage();
+            return 0;
+        }
+    }
+
+    if (sock_name.empty() || root.empty() || runtime.empty()) {
+        usage();
+        return 2;
+    }
+
+    while (root.size() > 1 && root.back() == '/') root.pop_back();
+    if (dpi <= 0) dpi = 160;
+
+    // Prepare runtime directories and resolv.conf inside rootfs.
+    mkdir_p(root + "/tmp", 01777);
+    mkdir_p(root + "/run/user/0", 0700);
+    mkdir_p(root + "/run/pocket", 0755);
+    mkdir_p(root + "/dev/shm", 01777);
+    write_resolv_conf(root, dns);
+
+    // Block SIGCHLD/SIGTERM/SIGINT and wait via signalfd inside poll() loop.
+    sigset_t mask;
+    sigemptyset(&mask);
+    sigaddset(&mask, SIGCHLD);
+    sigaddset(&mask, SIGTERM);
+    sigaddset(&mask, SIGINT);
+    sigaddset(&mask, SIGPIPE);
+    sigprocmask(SIG_BLOCK, &mask, nullptr);
+    int sfd = signalfd(-1, &mask, SFD_NONBLOCK | SFD_CLOEXEC);
+    if (sfd < 0) {
+        perror("[host] signalfd");
+        return 1;
+    }
+
+    plx_disp::LinkServer link;
+    plx_disp::WlServer wl(link, width, height, dpi);
+
+    std::string wl_sock = root + "/run/user/0/wayland-pocket";
+    std::string ctrl_sock = root + "/run/pocket/control.sock";
+
+    plx_disp::LinkCallbacks cb;
+    cb.on_resize = [&](int w, int h) { wl.on_resize(w, h); };
+    cb.on_pointer = [&](int x, int y, int b, bool rel, int dx, int dy) { wl.on_pointer(x, y, b, rel, dx, dy); };
+    cb.on_wheel = [&](bool v, int d) { wl.on_wheel(v, d); };
+    cb.on_key = [&](int vk, bool down) { wl.on_key(vk, down); };
+    cb.on_text = [&](const std::string& utf8) { wl.on_text(utf8); };
+    cb.on_clipboard = [&](const std::string& text) { wl.on_android_clipboard(text); };
+    cb.on_focus = [&]() { wl.on_focus(); };
+    cb.on_spawn = [&](const std::string& cmd) {
+        if (!cmd.empty()) {
+            spawn_guest(runtime, root, phone, log_path, dpi, {"/bin/sh", "-c", cmd});
+        }
+    };
+
+    if (!link.start(sock_name, ctrl_sock, width, height, std::move(cb))) {
+        close(sfd);
+        return 1;
+    }
+    if (!wl.start(wl_sock)) {
+        link.stop();
+        close(sfd);
+        return 1;
+    }
+
+    pid_t guest_pid = spawn_guest(runtime, root, phone, log_path, dpi, guest_cmd);
+    if (guest_pid < 0) {
+        wl.stop();
+        link.stop();
+        close(sfd);
+        return 1;
+    }
+    fprintf(stderr, "[host] spawned guest session pid=%d\n", static_cast<int>(guest_pid));
+
+    int exit_code = 0;
+    bool running = true;
+    while (running) {
+        int timeout = wl.tick_frames();
+
+        std::vector<struct pollfd> pfds;
+        pfds.push_back({sfd, POLLIN, 0});
+        pfds.push_back({link.listen_fd(), POLLIN, 0});
+        if (link.client_fd() >= 0) pfds.push_back({link.client_fd(), POLLIN, 0});
+        if (link.control_listen_fd() >= 0) pfds.push_back({link.control_listen_fd(), POLLIN, 0});
+        for (int cfd : link.control_clients()) pfds.push_back({cfd, POLLIN, 0});
+
+        std::vector<int> wl_fds;
+        wl.fill_poll_fds(wl_fds);
+        for (int wfd : wl_fds) pfds.push_back({wfd, POLLIN, 0});
+
+        int pr = poll(pfds.data(), static_cast<nfds_t>(pfds.size()), timeout);
+        if (pr < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        wl.tick_frames();
+
+        for (const auto& p : pfds) {
+            if ((p.revents & (POLLIN | POLLHUP | POLLERR)) == 0) continue;
+            if (p.fd == sfd) {
+                struct signalfd_siginfo si{};
+                while (read(sfd, &si, sizeof(si)) == sizeof(si)) {
+                    if (si.ssi_signo == SIGTERM || si.ssi_signo == SIGINT) {
+                        running = false;
+                    } else if (si.ssi_signo == SIGCHLD) {
+                        int st = 0;
+                        pid_t wp;
+                        while ((wp = waitpid(-1, &st, WNOHANG)) > 0) {
+                            if (wp == guest_pid) {
+                                exit_code = WIFEXITED(st) ? WEXITSTATUS(st) : (128 + WTERMSIG(st));
+                                guest_pid = -1;
+                                running = false;
+                            }
+                        }
+                    }
+                }
+            } else if (p.fd == link.listen_fd()) {
+                link.accept_client();
+            } else if (p.fd == link.client_fd()) {
+                link.handle_client_io();
+            } else if (p.fd == link.control_listen_fd()) {
+                link.accept_control_client();
+            } else if (std::find(link.control_clients().begin(), link.control_clients().end(), p.fd) !=
+                       link.control_clients().end()) {
+                link.handle_control_io(p.fd);
+            } else {
+                wl.handle_fd(p.fd);
+            }
+        }
+    }
+
+    if (guest_pid > 0) {
+        kill(-guest_pid, SIGTERM);
+        for (int i = 0; i < 20; ++i) {
+            int st = 0;
+            if (waitpid(guest_pid, &st, WNOHANG) == guest_pid) {
+                guest_pid = -1;
+                break;
+            }
+            usleep(50000);
+        }
+        if (guest_pid > 0) {
+            kill(-guest_pid, SIGKILL);
+            waitpid(guest_pid, nullptr, 0);
+        }
+    }
+    link.send_ended(false);
+    wl.stop();
+    link.stop();
+    close(sfd);
+    return exit_code;
+}

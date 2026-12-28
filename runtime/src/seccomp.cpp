@@ -239,6 +239,9 @@ void install_seccomp_and_signals() {
 #ifdef __NR_clone3
         __NR_clone3,
 #endif
+#ifdef __NR_inotify_add_watch
+        __NR_inotify_add_watch,
+#endif
         __NR_prctl,
 
         __NR_shmget,
