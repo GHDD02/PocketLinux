@@ -21,6 +21,7 @@ case "$(uname -m)" in
   *) echo "Unsupported CPU" >&2; exit 2 ;;
 esac
 if [[ "$arch" == arm64 && -f "$RFS.importing/usr/local/bin/pocketlinux-session" ]]; then
+  "$ROOT/scripts/check_elf_pages.py" "$RFS.importing"
   javac --release 17 -sourcepath "$ROOT/app/src" -d "$WORK" "$ROOT/tests/app/InstallImage.java"
   java -ea -cp "$WORK" com.pocketlinux.app.InstallImage "$WORK"
 else
