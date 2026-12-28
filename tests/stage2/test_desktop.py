@@ -26,17 +26,26 @@ foot -o colors.background=175c73 /bin/sh -c '
 """
 
 
-def run(build, root):
-    autostart = root / "root/.config/labwc/autostart"
-    autostart.parent.mkdir(parents=True, exist_ok=True)
-    with autostart.open("x") as f:
-        f.write(AUTOSTART)
-    autostart.chmod(0o755)
+def run(build, root, android_runtime=None):
+    if android_runtime:
+        width, height, dpi = 2340, 1080, 192
+        phone = root.parent / "phone"
+        phone.mkdir(exist_ok=True)
+        options = ["--gpu", "1", "--phone", phone, "--log", root.parent / "startup.log"]
+    else:
+        width, height, dpi = 1024, 640, 96
+        options = ["--gpu", "0"]
+        autostart = root / "root/.config/labwc/autostart"
+        autostart.parent.mkdir(parents=True, exist_ok=True)
+        with autostart.open("x") as f:
+            f.write(AUTOSTART)
+        autostart.chmod(0o755)
+    size = (width, height)
     name = f"plx-desktop-{os.getpid()}"
     host = subprocess.Popen([
-        build / "pocketlinux_host", "--root", root, "--runtime", build / "pocketlinux",
-        "--socket", name, "--gpu", "0", "--size", "1024x640", "--dpi", "96",
-    ])
+        build / "pocketlinux_host", "--root", root, "--runtime", android_runtime or build / "pocketlinux",
+        "--socket", name, "--size", f"{width}x{height}", "--dpi", str(dpi), *options,
+    ], stdin=subprocess.PIPE)
     fb = None
     fds = []
     try:
@@ -51,7 +60,7 @@ def run(build, root):
                         raise
                     time.sleep(0.05)
             link.settimeout(0.2)
-            link.sendall(b"z 1024 640\n")
+            link.sendall(f"z {width} {height}\n".encode())
             buf = bytearray()
             shell = resizing = sent = False
             keyboard = root / "tmp/desktop-input"
@@ -70,12 +79,21 @@ def run(build, root):
                         shell = True
                     elif line.startswith("f "):
                         width, height, stride, offset = map(int, line.split()[1:])
-                        if (width, height) not in ((1024, 640), (640, 960)) or not fds:
+                        if (width, height) not in (size, (640, 960)) or not fds:
                             raise RuntimeError(f"unexpected framebuffer {line}")
                         if fb is not None:
                             fb.close()
                         fb = mmap.mmap(fds[0], offset + height * stride, access=mmap.ACCESS_READ)
                         os.close(fds.pop(0))
+                if android_runtime:
+                    # The stock v0.4.0 autostart launches Waybar. A black
+                    # desktop or a connected socket alone must fail this test.
+                    if shell and fb is not None and (width, height) == size:
+                        panel = fb[offset + (height - 60) * stride:offset + height * stride]
+                        if panel.count(b"\x27\x1f\x1b") > 4096 and panel.count(b"\x36\x86\x23") > 128:
+                            print("STOCK_DESKTOP_PASS 2340x1080 Waybar menu", flush=True)
+                            return
+                    continue
                 # Foot paints a distinctive background. The outer compositor's
                 # first frame alone does not establish that the terminal drew.
                 if shell and not sent and fb is not None and fb[:].count(b"\x73\x5c\x17") > 4096:
@@ -93,6 +111,9 @@ def run(build, root):
                         return
             raise RuntimeError(f"desktop timeout (shell={shell}, resizing={resizing}, input sent={sent})")
     except Exception:
+        for log in (root.parent / "startup.log", root / "tmp/waybar.log"):
+            if log.is_file():
+                print(log.name, log.read_text(errors="replace")[-2000:], file=sys.stderr)
         for path in sorted((root / "tmp").glob("desktop-*")):
             if path.suffix != ".xkb":
                 print(path.name, path.read_text(errors="replace")[-1500:], file=sys.stderr)
@@ -102,6 +123,7 @@ def run(build, root):
             fb.close()
         for fd in fds:
             os.close(fd)
+        host.stdin.close()
         host.terminate()
         try:
             host.wait(timeout=4)
@@ -111,7 +133,7 @@ def run(build, root):
 
 
 if __name__ == "__main__":
-    build, root = map(Path, sys.argv[1:])
-    run(build, root)
+    build, root = map(Path, sys.argv[1:3])
+    run(build, root, Path(sys.argv[3]) if len(sys.argv) > 3 else None)
     if any((root / "run/user/0").glob("plx-x11-*")):
         raise RuntimeError("session Xauthority directory remained after shutdown")

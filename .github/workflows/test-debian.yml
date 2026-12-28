@@ -11,7 +11,35 @@ permissions:
   contents: read
 
 jobs:
+  ndk:
+    name: Build the Android ARM64 runtime
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile the static Bionic executable as packaged for Android
+        run: |
+          ndk="$ANDROID_HOME/ndk/29.0.14206865"
+          if [[ ! -d "$ndk" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;29.0.14206865"
+          fi
+          cmake -S . -B build/android -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-29 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/android --target pocketlinux
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug \
+            -o libpocketlinux.so build/android/pocketlinux
+          sha256sum libpocketlinux.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-runtime
+          path: libpocketlinux.so
+          retention-days: 1
+          if-no-files-found: error
   arm64:
+    needs: ndk
     name: Debian ARM64 console, packages and desktop
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
@@ -31,10 +59,19 @@ jobs:
         run: ./scripts/test_app.sh
       - name: Check ELF loading and glibc on ARM64
         run: ./scripts/test_stage1.sh
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-runtime
+          path: ${{ runner.temp }}/ndk
+      - name: Probe the Android runtime on ARM64 Linux
+        run: |
+          chmod +x "$RUNNER_TEMP/ndk/libpocketlinux.so"
+          timeout 15 "$RUNNER_TEMP/ndk/libpocketlinux.so" --probe
       - name: Exercise APT, Labwc, Foot and Xwayland on the published ARM64 image
         run: |
           curl -fsSL --retry 3 https://github.com/GHDD02/PocketLinux/releases/download/v0.4.0/debian13-arm64-labwc.tar.zst \
             -o "$RUNNER_TEMP/debian.tar.zst"
+          export PLX_ANDROID_RUNTIME="$RUNNER_TEMP/ndk/libpocketlinux.so"
           options=(--desktop)
           if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then options+=(--online); fi
           ./scripts/test_debian13.sh "$RUNNER_TEMP/debian.tar.zst" \

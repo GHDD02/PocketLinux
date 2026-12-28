@@ -148,5 +148,13 @@ fi
 if "$desktop"; then
   test -x "$RFS/usr/local/bin/pocketlinux-session"
   cmake --build "$BUILD" --target pocketlinux_host
+  if [[ -n "${PLX_ANDROID_RUNTIME:-}" ]]; then
+    echo "[ndk] checking the Android binary on the extracted Debian rootfs"
+    timeout -k 2 15 "$PLX_ANDROID_RUNTIME" --root "$RFS" -- /bin/sh -ec '
+      echo NDK_SHELL_PASS
+      /usr/bin/id -u
+      exec dbus-run-session -- /bin/echo NDK_DBUS_PASS'
+    python3 -B "$ROOT/tests/stage2/test_desktop.py" "$BUILD" "$RFS" "$PLX_ANDROID_RUNTIME"
+  fi
   python3 -B "$ROOT/tests/stage2/test_desktop.py" "$BUILD" "$RFS"
 fi
