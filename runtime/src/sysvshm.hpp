@@ -26,10 +26,20 @@ struct ShmSlot {
     uint64_t size;
 };
 
+// A client announces the virtual identity used at connect() to other
+// runtimes in this desktop only. Include the PID in both words so a slot
+// collision cannot attribute one process's IDs to another.
+struct UnixPeer {
+    std::atomic<uint64_t> uid;
+    std::atomic<uint64_t> gid;
+};
+constexpr size_t kPeerSlots = 512;
+
 struct ShmTable {
     std::atomic<uint32_t> lock;
     int32_t next_id;
     ShmSlot slots[kMaxShmSlots];
+    UnixPeer peers[kPeerSlots];
 };
 
 bool sysvshm_init(int fd);

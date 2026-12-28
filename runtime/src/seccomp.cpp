@@ -161,6 +161,8 @@ void install_seccomp_and_signals() {
         __NR_umount2,
         __NR_bind,
         __NR_connect,
+        __NR_sendmsg,
+        __NR_getsockopt,
 
         // Legacy non-*at syscalls (x86_64 glibc)
 #ifdef __NR_open

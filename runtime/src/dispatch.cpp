@@ -150,10 +150,68 @@ long handle_getcwd(char* buf, size_t size) {
     return static_cast<long>(need);
 }
 
+void publish_peer(bool connecting) {
+    if (!g_state.fakeroot || !g_state.shm_table) return;
+    const uint64_t pid = raw_syscall0(__NR_getpid);
+    auto& peer = g_state.shm_table->peers[pid % kPeerSlots];
+    if (connecting) {
+        peer.uid.store((pid << 32) | g_state.veuid);
+        peer.gid.store((pid << 32) | g_state.vegid);
+    } else {
+        auto uid = peer.uid.load();
+        if ((uid >> 32) == pid) peer.uid.compare_exchange_strong(uid, 0);
+    }
+}
+
+// For D-Bus EXTERNAL, a guest server needs the same identity that the
+// connecting client sees. Leave host peers and unrelated sessions untouched.
+long handle_getsockopt(int fd, int level, int opt, long value, long length) {
+    long rc = raw_syscall5(__NR_getsockopt, fd, level, opt, value, length);
+    if (rc || level != SOL_SOCKET || opt != SO_PEERCRED || !g_state.fakeroot ||
+        !g_state.shm_table || *reinterpret_cast<socklen_t*>(length) != sizeof(ucred)) return rc;
+    auto* cred = reinterpret_cast<ucred*>(value);
+    if (cred->pid <= 0 || cred->uid != raw_syscall0(__NR_geteuid) ||
+        cred->gid != raw_syscall0(__NR_getegid)) return rc;
+    const auto pid = static_cast<uint32_t>(cred->pid);
+    auto& peer = g_state.shm_table->peers[pid % kPeerSlots];
+    uint64_t uid = peer.uid.load(), gid = peer.gid.load();
+    if ((uid >> 32) == pid && (gid >> 32) == pid) {
+        cred->uid = static_cast<uid_t>(uid);
+        cred->gid = static_cast<gid_t>(gid);
+    }
+    return rc;
+}
+
+// GIO sends its own credentials explicitly. The kernel must always see
+// the app's real identity, never guest root. Keep the caller's buffer intact.
+long handle_sendmsg(int fd, const msghdr* msg, int flags) {
+    if (g_state.fakeroot && msg && msg->msg_control &&
+        msg->msg_controllen >= CMSG_LEN(sizeof(ucred)) &&
+        msg->msg_controllen <= CMSG_SPACE(sizeof(ucred))) {
+        msghdr copy = *msg;
+        alignas(cmsghdr) unsigned char storage[CMSG_SPACE(sizeof(ucred))]{};
+        rt_memcpy(storage, msg->msg_control, msg->msg_controllen);
+        copy.msg_control = storage;
+        auto* header = reinterpret_cast<cmsghdr*>(storage);
+        if (header->cmsg_level == SOL_SOCKET && header->cmsg_type == SCM_CREDENTIALS &&
+            header->cmsg_len == CMSG_LEN(sizeof(ucred))) {
+            auto* sender = reinterpret_cast<ucred*>(CMSG_DATA(header));
+            if (sender->pid == raw_syscall0(__NR_getpid) && sender->uid == g_state.veuid &&
+                sender->gid == g_state.vegid) {
+                sender->uid = raw_syscall0(__NR_geteuid);
+                sender->gid = raw_syscall0(__NR_getegid);
+                return raw_syscall3(__NR_sendmsg, fd, reinterpret_cast<long>(&copy), flags);
+            }
+        }
+    }
+    return raw_syscall3(__NR_sendmsg, fd, reinterpret_cast<long>(msg), flags);
+}
+
 long handle_unix_sockaddr(long nr, int sockfd, const struct sockaddr* addr, uint32_t addrlen) {
     if (!addr || addrlen < sizeof(sa_family_t) || addr->sa_family != AF_UNIX) {
         return raw_syscall3(nr, sockfd, reinterpret_cast<long>(addr), addrlen);
     }
+    if (nr == __NR_connect) publish_peer(true);
     const auto* sun = reinterpret_cast<const struct sockaddr_un*>(addr);
     // Abstract Unix sockets start with '\0' -> pass straight through.
     if (addrlen <= sizeof(sa_family_t) || sun->sun_path[0] == '\0') {
@@ -382,6 +440,10 @@ long dispatch_syscall(ucontext_t* uc) {
         case __NR_chroot: return 0;
         case __NR_mount:
         case __NR_umount2: return 0;
+        case __NR_getsockopt:
+            return handle_getsockopt(a0, a1, a2, a3, a4);
+        case __NR_sendmsg:
+            return handle_sendmsg(a0, reinterpret_cast<const msghdr*>(a1), a2);
         case __NR_bind:
         case __NR_connect:
             return handle_unix_sockaddr(nr, static_cast<int>(a0),
@@ -615,6 +677,7 @@ long dispatch_syscall(ucontext_t* uc) {
 
         // ---- SysV SHM ----
         case __NR_exit_group:
+            publish_peer(false);
             sysvshm_detach_all();
             return raw_syscall1(__NR_exit_group, a0);
         case __NR_shmget: return sys_shmget(static_cast<int>(a0), static_cast<size_t>(a1), static_cast<int>(a2));

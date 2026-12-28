@@ -153,7 +153,8 @@ if "$desktop"; then
     timeout -k 2 15 "$PLX_ANDROID_RUNTIME" --root "$RFS" -- /bin/sh -ec '
       echo NDK_SHELL_PASS
       /usr/bin/id -u
-      exec dbus-run-session -- /bin/echo NDK_DBUS_PASS'
+      exec dbus-run-session -- dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames'
+    echo NDK_DBUS_PASS
     python3 -B "$ROOT/tests/stage2/test_desktop.py" "$BUILD" "$RFS" "$PLX_ANDROID_RUNTIME"
   fi
   python3 -B "$ROOT/tests/stage2/test_desktop.py" "$BUILD" "$RFS"
