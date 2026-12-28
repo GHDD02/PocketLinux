@@ -120,10 +120,11 @@ if "$online"; then
     mkdir -p "$RFS/etc/ssl/certs"
     cp --remove-destination /etc/ssl/certs/ca-certificates.crt "$RFS/etc/ssl/certs/ca-certificates.crt"
   fi
+  guest="${PLX_ANDROID_RUNTIME:-$BUILD/pocketlinux}"
   env -i HOME=/root USER=root LOGNAME=root LANG=C.UTF-8 \
     PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
     SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt https_proxy="${PLX_TEST_HTTPS_PROXY:-}" \
-    "$BUILD/pocketlinux" --root "$RFS" --inherit-env -- /bin/bash -eu -s <<'MIRROR'
+    "$guest" --root "$RFS" --inherit-env -- /bin/bash -eu -s <<'MIRROR'
 export DEBIAN_FRONTEND=noninteractive
 dir="$(mktemp -d /tmp/plx-mirror.XXXXXXXX)"
 mkdir "$dir/sources.d"
@@ -135,14 +136,33 @@ apt_mirror() {
 }
 test ! -e /usr/bin/hello
 apt_mirror update --error-on=any
-apt_mirror install --no-install-recommends hello
+apt_mirror install --no-install-recommends hello git python3 build-essential
 test "$(LC_ALL=C /usr/bin/hello)" = "Hello, world!"
 dpkg-query -W hello
-apt_mirror purge hello
 test ! -e /usr/bin/hello
 apt_mirror check
 echo DEBIAN13_MIRROR_PASS
 MIRROR
+  # The first process tree has exited. Verify packages and files in two
+  # fresh launches, using the exact Android runtime if supplied by CI.
+  timeout 60 "$guest" --root "$RFS" -- /bin/bash -eu -s <<'TOOLS'
+test "$(LC_ALL=C /usr/bin/hello)" = "Hello, world!"
+dir=$(mktemp -d /root/project.XXXXXXXX)
+cd "$dir"
+git init -q
+python3 -c 'from pathlib import Path; Path("main.c").write_text("#include <stdio.h>\nint main(void) { puts(\"Debian 13\"); }\n")'
+make main
+git add main.c
+git -c user.name=Tester -c user.email=test@example.invalid commit -qm initial
+echo "$dir" > /tmp/plx-project-path
+TOOLS
+  timeout 45 "$guest" --root "$RFS" -- /bin/bash -eu -s <<'PERSIST'
+cd "$(cat /tmp/plx-project-path)"
+test "$(./main)" = "Debian 13"
+test "$(git log -1 --format=%s)" = initial
+test -z "$(dpkg --audit)"
+echo DEBIAN13_DEVELOPMENT_PERSISTENCE_PASS
+PERSIST
 fi
 
 if "$desktop"; then

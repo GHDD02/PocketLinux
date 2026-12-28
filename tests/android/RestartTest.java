@@ -7,6 +7,8 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.SystemClock;
 
+import java.io.File;
+
 /** Runs only in the disposable x86_64 emulator build. */
 public final class RestartTest extends Instrumentation {
     private Link first, current;
@@ -48,6 +50,17 @@ public final class RestartTest extends Instrumentation {
                     .putExtra("gpu", "off");
             MainActivity activity = (MainActivity) startActivitySync(intent);
             if (!desktop(activity, null) || !foreground()) throw new AssertionError("initial session");
+            // Launch curl as an actual guest program with the app UID, its
+            // resolver configuration and Debian's CA store. No adb shell fetch.
+            File proof = new File(activity.getFilesDir(), "rootfs/root/download-check");
+            if (proof.exists()) throw new AssertionError("expected a fresh test root");
+            current.start("curl -fsS --retry 1 --max-time 12 https://deb.debian.org/debian/dists/trixie/Release"
+                    + " -o /tmp/release-check && grep -qx 'Codename: trixie' /tmp/release-check"
+                    + " && mv /tmp/release-check /root/download-check");
+            for (int i = 0; i < 145 && !proof.exists(); i++) SystemClock.sleep(200);
+            long downloaded = proof.length();
+            if (downloaded < 1024) throw new AssertionError("Debian HTTPS download");
+            result.putString("download", "ANDROID_DEBIAN_HTTPS_PASS");
             first = current;
             // Same restart as accepting the shared storage prompt. Do it again
             // immediately, before the service can handle its pending start.
@@ -60,6 +73,7 @@ public final class RestartTest extends Instrumentation {
             SystemClock.sleep(6500);
             if (!foreground() || !desktop(activity, first) || current != replacement)
                 throw new AssertionError("lost replacement session or foreground service");
+            if (proof.length() != downloaded) throw new AssertionError("download lost on restart");
             result.putString("result", "ANDROID_RESTART_PASS");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {

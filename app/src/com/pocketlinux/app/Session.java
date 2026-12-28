@@ -166,16 +166,18 @@ final class Session implements Link.Listener {
     private boolean watchingBattery;
     private boolean watchingNetwork;
     private final ConnectivityManager.NetworkCallback netCallback = new ConnectivityManager.NetworkCallback() {
+        // The default-network callback supplies a consistent snapshot. A
+        // synchronous lookup here can already refer to a different network.
         @Override
-        public void onAvailable(Network network) {
+        public void onLinkPropertiesChanged(Network network, LinkProperties properties) {
             Link l = link;
-            if (l != null) l.dns(kernel.dnsServers());
+            if (l != null) l.dns(Kernel.dnsServers(properties));
         }
 
         @Override
-        public void onLinkPropertiesChanged(Network network, LinkProperties linkProperties) {
+        public void onLost(Network network) {
             Link l = link;
-            if (l != null) l.dns(kernel.dnsServers());
+            if (l != null) l.dns("");
         }
     };
     private final BroadcastReceiver battery = new BroadcastReceiver() {

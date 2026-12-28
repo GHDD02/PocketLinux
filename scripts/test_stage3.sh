@@ -7,13 +7,12 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$ROOT/build/host"
-WORK="/tmp/plx-stage3-test"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/plx-stage3.XXXXXXXX")"
 RFS="$WORK/rootfs"
 
 cmake -S "$ROOT" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$BUILD"
 
-rm -rf "$WORK"
 mkdir -p "$RFS"/{bin,lib,lib64,tmp,dev/shm,proc,sys,etc,run/user/0,run/pocket,tests,usr/share}
 
 echo "=== [3A] Build ALSA pocket PCM plugin (zero libstdc++) ==="
@@ -79,7 +78,7 @@ trap '[[ -n "${HOST_PID:-}" ]] && kill "$HOST_PID" 2>/dev/null || true' EXIT
 HOST_PID=$!
 
 # Connect to abstract socket and push live DNS update while session runs
-python3 - "$SOCK_NAME" << 'PY'
+python3 - "$SOCK_NAME" "$RFS/etc/resolv.conf" << 'PY'
 import socket, sys, time
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 deadline = time.time() + 5.0
@@ -91,8 +90,20 @@ while True:
         if time.time() > deadline:
             raise
         time.sleep(0.05)
-s.sendall(b"D 9.9.9.9,1.1.1.1\n")
-time.sleep(0.5)
+from pathlib import Path
+path = Path(sys.argv[2])
+def update(dns, expected):
+    s.sendall(b"D " + dns.encode() + b"\n")
+    for i in range(120):
+        if path.read_text().splitlines() == expected:
+            return
+        time.sleep(0.005)
+    raise AssertionError((expected, path.read_text()))
+with path.open() as previous:
+    update("2001:db8::1,invalid,10.0.0.5", ["nameserver 2001:db8::1", "nameserver 10.0.0.5"])
+    assert previous.read() == "nameserver 8.8.8.8\n"
+update("", [])
+update("9.9.9.9,1.1.1.1", ["nameserver 9.9.9.9", "nameserver 1.1.1.1"])
 s.close()
 PY
 

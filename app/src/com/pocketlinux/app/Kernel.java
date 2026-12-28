@@ -148,27 +148,26 @@ final class Kernel {
         return null;
     }
 
-    String dnsServers() {
+    static String dnsServers(LinkProperties properties) {
+        if (properties == null) return "";
+        StringBuilder servers = new StringBuilder();
+        for (InetAddress address : properties.getDnsServers()) {
+            String host = address.getHostAddress();
+            if (host == null || host.isEmpty()) continue;
+            if (servers.length() > 0) servers.append(',');
+            servers.append(host);
+        }
+        return servers.toString();
+    }
+
+    private String dnsServers() {
         try {
             ConnectivityManager cm = ctx.getSystemService(ConnectivityManager.class);
-            if (cm != null) {
-                Network net = cm.getActiveNetwork();
-                LinkProperties lp = net != null ? cm.getLinkProperties(net) : null;
-                if (lp != null) {
-                    StringBuilder sb = new StringBuilder();
-                    for (InetAddress addr : lp.getDnsServers()) {
-                        String host = addr.getHostAddress();
-                        if (host != null && !host.isEmpty()) {
-                            if (sb.length() > 0) sb.append(',');
-                            sb.append(host);
-                        }
-                    }
-                    if (sb.length() > 0) return sb.toString();
-                }
-            }
+            Network net = cm != null ? cm.getActiveNetwork() : null;
+            if (net != null) return dnsServers(cm.getLinkProperties(net));
         } catch (RuntimeException ignored) {
         }
-        return "8.8.8.8,1.1.1.1";
+        return "";
     }
 
     /**

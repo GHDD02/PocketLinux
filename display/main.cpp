@@ -1,3 +1,4 @@
+#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -39,25 +40,38 @@ void write_resolv_conf(const std::string& root, const std::string& dns_csv) {
     std::string etc = root + "/etc";
     mkdir_p(etc, 0755);
     std::string content;
-    if (!dns_csv.empty()) {
-        size_t pos = 0;
-        while (pos < dns_csv.size()) {
-            size_t comma = dns_csv.find(',', pos);
-            std::string ip = (comma == std::string::npos) ? dns_csv.substr(pos) : dns_csv.substr(pos, comma - pos);
-            if (!ip.empty()) content += "nameserver " + ip + "\n";
-            if (comma == std::string::npos) break;
-            pos = comma + 1;
+    for (size_t pos = 0; pos < dns_csv.size();) {
+        size_t comma = dns_csv.find(',', pos);
+        std::string ip = dns_csv.substr(pos, comma - pos);
+        in6_addr address{};
+        if (inet_pton(AF_INET, ip.c_str(), &address) == 1 ||
+            inet_pton(AF_INET6, ip.c_str(), &address) == 1) {
+            content += "nameserver " + ip + "\n";
         }
+        if (comma == std::string::npos) break;
+        pos = comma + 1;
     }
-    if (content.empty()) {
-        content = "nameserver 8.8.8.8\nnameserver 1.1.1.1\n";
+
+    // Do not leak lookups to a public resolver on loss of the default
+    // network. Replace the file atomically, even when it used to be a symlink.
+    const std::string path = etc + "/resolv.conf";
+    std::string tmp = path + ".XXXXXX";
+    int fd = mkstemp(tmp.data());
+    if (fd < 0) {
+        perror("[host] create temporary resolv.conf");
+        return;
     }
-    std::string path = etc + "/resolv.conf";
-    int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (fd >= 0) {
-        ssize_t ignored = write(fd, content.data(), content.size());
-        (void)ignored;
-        close(fd);
+    bool ok = fchmod(fd, 0644) == 0;
+    for (size_t n = 0; ok && n < content.size();) {
+        ssize_t written = write(fd, content.data() + n, content.size() - n);
+        if (written < 0 && errno == EINTR) continue;
+        if (written <= 0) ok = false;
+        else n += static_cast<size_t>(written);
+    }
+    if (close(fd) != 0) ok = false;
+    if (!ok || rename(tmp.c_str(), path.c_str()) != 0) {
+        perror("[host] update resolv.conf");
+        unlink(tmp.c_str());
     }
 }
 

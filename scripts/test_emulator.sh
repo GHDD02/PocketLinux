@@ -42,7 +42,7 @@ scripts/build_apk.sh --emulator
 docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive debian:trixie-slim \
   sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends \
     labwc waybar foot dbus-x11 dbus-daemon dbus-bin fonts-dejavu-core xkb-data xwayland \
-    adwaita-icon-theme wlr-randr && apt-get clean' > "$work/packages.log"
+    adwaita-icon-theme wlr-randr curl ca-certificates && apt-get clean' > "$work/packages.log"
 curl -fsSL --retry 3 https://github.com/GHDD02/PocketLinux/releases/download/v0.4.0/debian13-arm64-labwc.tar.zst \
   -o "$work/arm64.tar.zst"
 echo "2960dc06fdbc88f596c8c41a740d4af936c10f7764b6d07e1d86ae220eb1fea1  $work/arm64.tar.zst" | sha256sum -c
@@ -120,5 +120,6 @@ echo "ANDROID_DESKTOP_PASS"
 
 # Isolate the repeated start/stop sequence from the screenshot run.
 adb shell am force-stop "$id"
-timeout 95 adb shell am instrument -w "$id/com.pocketlinux.app.RestartTest" | tee "$work/restart.log"
+timeout 130 adb shell am instrument -w "$id/com.pocketlinux.app.RestartTest" | tee "$work/restart.log"
+grep -q 'download=ANDROID_DEBIAN_HTTPS_PASS' "$work/restart.log"
 grep -q 'result=ANDROID_RESTART_PASS' "$work/restart.log"

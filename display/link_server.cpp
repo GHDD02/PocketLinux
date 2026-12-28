@@ -355,7 +355,7 @@ void LinkServer::process_line(const std::string& line) {
             break;
         }
         case 'D': {
-            if (line.size() > 2 && cb_.on_dns) {
+            if (line.size() >= 2 && line[1] == ' ' && cb_.on_dns) {
                 cb_.on_dns(line.substr(2));
             }
             break;
