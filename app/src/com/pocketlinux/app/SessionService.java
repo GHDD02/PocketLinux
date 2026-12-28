@@ -14,6 +14,7 @@ import android.os.IBinder;
 /** Keeps the app, and so Debian, running while the user is elsewhere; its notification leads back. */
 public final class SessionService extends Service {
     private static final String CHANNEL = "session", STOP = "com.pocketlinux.app.STOP", SETUP = "com.pocketlinux.app.SETUP";
+    private static final ForegroundRequests requests = new ForegroundRequests();
     private boolean setup;
 
     static void start(Context ctx) {
@@ -27,14 +28,16 @@ public final class SessionService extends Service {
 
     private static void start(Context ctx, String action) {
         try {
-            ctx.startForegroundService(new Intent(ctx, SessionService.class).setAction(action));
+            // The caller and onStartCommand run on the main thread.
+            if (ctx.startForegroundService(new Intent(ctx, SessionService.class).setAction(action)) != null)
+                requests.requested();
         } catch (IllegalStateException e) {  // not while in the background
             android.util.Log.i(Kernel.TAG, "service: " + e);
         }
     }
 
     static void stop(Context ctx) {
-        ctx.stopService(new Intent(ctx, SessionService.class));
+        if (requests.stopNow()) ctx.stopService(new Intent(ctx, SessionService.class));
     }
 
     private static PendingIntent opener(Context ctx) {
@@ -81,7 +84,6 @@ public final class SessionService extends Service {
     public int onStartCommand(Intent intent, int flags, int id) {
         if (intent != null && STOP.equals(intent.getAction())) {
             Session.get(this).stop();
-            stopSelf();
             return START_NOT_STICKY;
         }
         setup = intent != null && SETUP.equals(intent.getAction());
@@ -98,6 +100,7 @@ public final class SessionService extends Service {
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(1, n);
         active = setup;
+        if (requests.promoted()) stopSelfResult(id);
         return START_NOT_STICKY;
     }
 

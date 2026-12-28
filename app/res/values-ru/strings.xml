@@ -78,7 +78,10 @@
     <string name="lost_fatal">PocketLinux не может продолжить работу: %1$s</string>
     <string name="lost_space">Память телефона заполнена. Для работы Debian нужно немного свободного места.</string>
     <string name="slow_title">Это занимает больше времени, чем обычно</string>
-    <string name="slow_about">Debian работает, но рабочий стол ещё не появился. На медленном телефоне первый запуск может занять некоторое время.</string>
+    <string name="slow_about">Рабочий стол пока не появился. Можно подождать или перезапустить сеанс с терминалом Debian.</string>
+    <string name="terminal_mode">Терминал</string>
+    <string name="terminal_restart">Текущий сеанс завершится. Несохранённые изменения могут потеряться. Откроется Bash без панели Waybar и ускорения Vulkan. Переустановка Debian не нужна.</string>
+    <string name="terminal_start">Перезапустить</string>
     <string name="slow_wait">Подождать ещё</string>
     <string name="gpu_title">Vulkan недоступен</string>
     <string name="gpu_about">Labwc использует Pixman для отрисовки рабочего стола. На этом устройстве экспериментальная поддержка Vulkan недоступна.</string>

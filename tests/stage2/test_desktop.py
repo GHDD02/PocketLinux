@@ -26,8 +26,14 @@ foot -o colors.background=175c73 /bin/sh -c '
 """
 
 
-def run(build, root, android_runtime=None):
-    if android_runtime:
+def run(build, root, android_runtime=None, terminal=False):
+    if terminal:
+        width, height, dpi = 2340, 1080, 192
+        options = ["--terminal", "--log", root.parent / "terminal.log"]
+        marker = root / "tmp/terminal-check"
+        if marker.exists():
+            raise RuntimeError("expected an unused test image")
+    elif android_runtime:
         width, height, dpi = 2340, 1080, 192
         phone = root.parent / "phone"
         phone.mkdir(exist_ok=True)
@@ -85,6 +91,14 @@ def run(build, root, android_runtime=None):
                             fb.close()
                         fb = mmap.mmap(fds[0], offset + height * stride, access=mmap.ACCESS_READ)
                         os.close(fds.pop(0))
+                if terminal:
+                    if shell and not sent and fb is not None and fb[:].count(b"\x73\x5c\x17") > 4096:
+                        link.sendall(b"t touch /tmp/terminal-check\nk 13 1\nk 13 0\n")
+                        sent = True
+                    if sent and marker.exists():
+                        print("TERMINAL_PASS Bash path input", flush=True)
+                        return
+                    continue
                 if android_runtime:
                     # The stock v0.4.0 autostart launches Waybar. A black
                     # desktop or a connected socket alone must fail this test.
@@ -111,7 +125,7 @@ def run(build, root, android_runtime=None):
                         return
             raise RuntimeError(f"desktop timeout (shell={shell}, resizing={resizing}, input sent={sent})")
     except Exception:
-        for log in (root.parent / "startup.log", root / "tmp/waybar.log"):
+        for log in (root.parent / "startup.log", root.parent / "terminal.log", root / "tmp/waybar.log"):
             if log.is_file():
                 print(log.name, log.read_text(errors="replace")[-2000:], file=sys.stderr)
         for path in sorted((root / "tmp").glob("desktop-*")):
@@ -134,6 +148,9 @@ def run(build, root, android_runtime=None):
 
 if __name__ == "__main__":
     build, root = map(Path, sys.argv[1:3])
-    run(build, root, Path(sys.argv[3]) if len(sys.argv) > 3 else None)
+    runtime = Path(sys.argv[3]) if len(sys.argv) > 3 else None
+    run(build, root, runtime)
+    if runtime:
+        run(build, root, runtime, terminal=True)
     if any((root / "run/user/0").glob("plx-x11-*")):
         raise RuntimeError("session Xauthority directory remained after shutdown")

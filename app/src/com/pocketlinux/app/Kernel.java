@@ -174,7 +174,7 @@ final class Kernel {
     /**
      * Starts a session with a display of the given size and DPI, ending one that runs.
      */
-    synchronized void start(int width, int height, int dpi, Runnable ended) throws IOException {
+    synchronized void start(int width, int height, int dpi, boolean terminal, Runnable ended) throws IOException {
         if (installing || !installed()) throw new IOException("Debian installation incomplete");
         stop();
         Gpu.decide(ctx);
@@ -193,7 +193,8 @@ final class Kernel {
         cmd.add("--vulkan");
         cmd.add(vulkanBinary().getAbsolutePath());
         cmd.add("--gpu");
-        cmd.add(Gpu.unfit() ? "0" : "1");
+        cmd.add(terminal || Gpu.unfit() ? "0" : "1");
+        if (terminal) cmd.add("--terminal");
         phoneStorage = Older.mayUseFiles(ctx);
         if (phoneStorage) {
             cmd.add("--phone");

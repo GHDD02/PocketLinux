@@ -94,7 +94,7 @@ final class Session implements Link.Listener {
     }
 
     /** Starts Debian if it does not run, with a display of this size and DPI, and its shell. */
-    void start(int width, int height, int dpi) throws IOException {
+    void start(int width, int height, int dpi, boolean terminal) throws IOException {
         if (running()) return;
         if (link != null) link.close();
         link = null;
@@ -105,7 +105,7 @@ final class Session implements Link.Listener {
         shellThere = false;
         this.dpi = dpi;
         SessionRun run = new SessionRun();
-        kernel.start(width, height, dpi, () -> main.postDelayed(run.guard(() -> {
+        kernel.start(width, height, dpi, terminal, () -> main.postDelayed(run.guard(() -> {
             // The process may exit before Link connects. Never apply this to its replacement.
             if (link != null && !link.ended()) onLost(run);
         }), 500));

@@ -212,7 +212,7 @@ void usage() {
             "Usage: pocketlinux-host --socket <name> --root <dir> --runtime <libpocketlinux.so>\n"
             "                        [--sound <libpntsound.so>] [--vulkan <libpntvk.so>] [--gpu <0|1>]\n"
             "                        [--phone <dir>] [--size WxH] [--dpi N] [--dns ip,ip]\n"
-            "                        [--log <file>] [--guest-cmd <prog> [args...]]\n");
+            "                        [--log <file>] [--terminal | --guest-cmd <prog> [args...]]\n");
 }
 
 }  // namespace
@@ -224,6 +224,7 @@ int main(int argc, char** argv) {
     std::string sound_bin;
     std::string vulkan_bin;
     int gpu_flag = -1;
+    bool terminal = false;
     std::string phone;
     std::string dns;
     std::string log_path;
@@ -237,6 +238,7 @@ int main(int argc, char** argv) {
         else if (a == "--runtime" && i + 1 < argc) runtime = argv[++i];
         else if (a == "--sound" && i + 1 < argc) sound_bin = argv[++i];
         else if (a == "--vulkan" && i + 1 < argc) vulkan_bin = argv[++i];
+        else if (a == "--terminal") terminal = true;
         else if (a == "--gpu" && i + 1 < argc) gpu_flag = atoi(argv[++i]) != 0 ? 1 : 0;
         else if (a == "--phone" && i + 1 < argc) phone = argv[++i];
         else if (a == "--dns" && i + 1 < argc) dns = argv[++i];
@@ -264,6 +266,14 @@ int main(int argc, char** argv) {
 
     while (root.size() > 1 && root.back() == '/') root.pop_back();
     if (dpi <= 0) dpi = 160;
+    if (terminal) {
+        // A separate launch path for a broken session script, D-Bus or
+        // desktop configuration. Leave the user's normal config intact.
+        gpu_flag = 0;
+        guest_cmd = {"/usr/bin/labwc", "-C", "/run/pocket", "-S",
+                     "/usr/bin/foot -o colors.background=175c73 /bin/bash --noprofile --norc -i"};
+        fprintf(stderr, "[host] terminal mode, Pixman, direct Labwc launch\n");
+    }
 
     bool gpu_enabled = false;
     if (gpu_flag == 1) {
@@ -432,6 +442,9 @@ int main(int argc, char** argv) {
                                 vk_pid = -1;
                             } else if (wp == guest_pid) {
                                 exit_code = WIFEXITED(st) ? WEXITSTATUS(st) : (128 + WTERMSIG(st));
+                                fprintf(stderr, "[host] guest %s %d\n",
+                                        WIFEXITED(st) ? "exit code" : "signal",
+                                        WIFEXITED(st) ? exit_code : WTERMSIG(st));
                                 guest_pid = -1;
                                 running = false;
                             }
@@ -491,7 +504,8 @@ int main(int argc, char** argv) {
     unlink(sound_shm_path.c_str());
     if (shm_table_fd >= 0) close(shm_table_fd);
 
-    link.send_ended(false);
+    // Let Android show the process error instead of treating a crash as logout.
+    if (exit_code == 0) link.send_ended(false);
     wl.stop();
     link.stop();
     close(sfd);

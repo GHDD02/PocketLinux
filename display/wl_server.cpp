@@ -487,6 +487,7 @@ void WlServer::blit_surface(Client& c, uint32_t surface_id, Surface& surf) {
         send_enter_if_needed(c, surface_id);
     }
     if (!first_frame_presented_) {
+        fprintf(stderr, "[host] first Wayland frame %dx%d\n", buf.width, buf.height);
         first_frame_presented_ = true;
         link_.send_shell_ready();
     }

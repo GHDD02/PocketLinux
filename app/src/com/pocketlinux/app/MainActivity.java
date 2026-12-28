@@ -119,7 +119,7 @@ public final class MainActivity extends PanelActivity {
 
     /** The desktop is there: time for what the user should know. */
     private void onSeen() {
-        main.removeCallbacks(tooLong);
+        cancelWait();
         StartView v = start;
         if (v != null) v.ready();
         start = null;
@@ -141,6 +141,27 @@ public final class MainActivity extends PanelActivity {
 
     /** No desktop yet. On a slow phone the first start takes its time, so this only asks. */
     private final Runnable tooLong = this::askToWait;
+    private AlertDialog waiting;
+
+    private void cancelWait() {
+        main.removeCallbacks(tooLong);
+        if (waiting != null) {
+            waiting.dismiss();
+            waiting = null;
+        }
+    }
+
+    private void offerTerminal() {
+        waiting = new AlertDialog.Builder(this).setTitle(R.string.terminal_mode)
+                .setMessage(R.string.terminal_restart)
+                .setPositiveButton(R.string.terminal_start, (d, w) -> {
+                    if (seen || isDestroyed() || panel == null) return;
+                    session.stop();
+                    start(null, true);
+                })
+                .setNegativeButton(R.string.cancel, (d, w) -> askToWait())
+                .setOnCancelListener(d -> askToWait()).show();
+    }
 
     private void askToWait() {
         if (isDestroyed() || seen || !session.running()) return;
@@ -148,14 +169,15 @@ public final class MainActivity extends PanelActivity {
             main.postDelayed(tooLong, PATIENCE);
             return;
         }
-        AlertDialog d = new AlertDialog.Builder(this).setTitle(R.string.slow_title).setMessage(R.string.slow_about)
+        waiting = new AlertDialog.Builder(this).setTitle(R.string.slow_title).setMessage(R.string.slow_about)
                 .setCancelable(false)
+                .setNegativeButton(R.string.terminal_mode, (x, w) -> offerTerminal())
                 .setPositiveButton(R.string.slow_wait, (x, w) -> main.postDelayed(tooLong, PATIENCE))
                 .setNeutralButton(R.string.help_report, null).show();
-        d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> Report.show(this));
+        waiting.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> Report.show(this));
     }
 
-    private static final int PATIENCE = 60000;
+    private static final int PATIENCE = 25000;
 
     @Override
     protected void onResume() {
@@ -172,7 +194,7 @@ public final class MainActivity extends PanelActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
-        main.removeCallbacks(tooLong);
+        cancelWait();
         if (setup != null) setup.cancel();
         session.detach(this);
     }
@@ -287,23 +309,25 @@ public final class MainActivity extends PanelActivity {
 
     private void launch(String program, Runnable then) {
         Gpu.ask(this, () -> {
-            if (isDestroyed() || panel == null || !start(program)) return;
+            if (isDestroyed() || panel == null || !start(program, false)) return;
             if (then != null) then.run();
         });
     }
 
-    private boolean start(String program) {
+    private boolean start(String program, boolean terminal) {
         int[] size = desktopSize();
         try {
             onSize();
             if (!session.running()) {
                 seen = false;
-                main.removeCallbacks(tooLong);
+                cancelWait();
                 main.postDelayed(tooLong, PATIENCE);
             } else if (!seen && session.kernel.desktopSeen()) {
                 seen();  // by another one of us
+            } else if (!seen && waiting == null && !main.hasCallbacks(tooLong)) {
+                main.postDelayed(tooLong, PATIENCE);
             }
-            session.start(Math.max(size[0], 640), Math.max(size[1], 400), desktopDpi());
+            session.start(Math.max(size[0], 640), Math.max(size[1], 400), desktopDpi(), terminal);
         } catch (IOException e) {
             leaveStart();
             showLost(R.string.not_started, e.getMessage(), Kernel.unfit(this) == null ? () -> launch(null) : null);
@@ -319,7 +343,7 @@ public final class MainActivity extends PanelActivity {
     }
 
     private void leaveStart() {
-        main.removeCallbacks(tooLong);
+        cancelWait();
         StartView v = start;
         if (v != null) v.ready();
         start = null;

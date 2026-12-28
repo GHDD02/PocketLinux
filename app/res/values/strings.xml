@@ -81,7 +81,10 @@
     <string name="lost_fatal">PocketLinux cannot go on: %1$s</string>
     <string name="lost_space">The phone\'s storage is full. Debian needs some free space to run.</string>
     <string name="slow_title">This takes longer than usual</string>
-    <string name="slow_about">Debian runs, but its desktop is not there yet. The first start can take a while on a slower phone.</string>
+    <string name="slow_about">The desktop has not appeared yet. You can wait or restart with a Debian terminal.</string>
+    <string name="terminal_mode">Terminal</string>
+    <string name="terminal_restart">This will end the current session. Unsaved changes may be lost. Bash will open without Waybar or Vulkan acceleration. Your Debian installation will stay in place.</string>
+    <string name="terminal_start">Restart</string>
     <string name="slow_wait">Keep waiting</string>
     <string name="gpu_title">Vulkan is unavailable</string>
     <string name="gpu_about">Labwc uses Pixman for desktop rendering. The experimental Vulkan bridge is unavailable on this device.</string>
