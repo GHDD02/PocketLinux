@@ -193,6 +193,19 @@ chmod 755 "$1"/usr/local/bin/xdg-open' \
 APT::Sandbox::User "root";
 Acquire::Languages "none";
 EOS' \
+  --customize-hook='cat > "$1"/etc/asound.conf <<"EOS"
+pcm.pocket {
+    type pocket
+}
+pcm.!default {
+    type plug
+    slave.pcm "pocket"
+}
+ctl.!default {
+    type null
+}
+EOS' \
+  --customize-hook='ALSA_SO="${PLX_ALSA_PLUGIN:-'"$ROOT"'/build-rootfs/libasound_module_pcm_pocket.so}"; if [ -f "$ALSA_SO" ]; then mkdir -p "$1/usr/lib/aarch64-linux-gnu/alsa-lib"; cp "$ALSA_SO" "$1/usr/lib/aarch64-linux-gnu/alsa-lib/libasound_module_pcm_pocket.so"; chmod 755 "$1/usr/lib/aarch64-linux-gnu/alsa-lib/libasound_module_pcm_pocket.so"; fi' \
   "$SUITE" "$WORK/rootfs.tar" "$MIRROR"
 
 echo "[rootfs] compressing to $IMG..."

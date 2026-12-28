@@ -17,6 +17,8 @@ struct LinkCallbacks {
     std::function<void(const std::string& text)> on_clipboard;
     std::function<void()> on_focus;
     std::function<void(const std::string& cmd)> on_spawn;
+    std::function<void(const std::string& dns_csv)> on_dns;
+    std::function<void(bool recording)> on_sound_wake;
 };
 
 class LinkServer {
@@ -50,6 +52,7 @@ public:
     void send_cursor_shape(int idc);
     void send_cursor_clip(int l, int t, int r, int b);
     void send_stay_awake(bool on);
+    void send_recording();
     void send_clipboard(const std::string& text);
     void send_hand_over(const std::string& verb, const std::string& what);
     void send_ended(bool restart);

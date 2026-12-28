@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/signalfd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -14,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "../driver/common/sound.hpp"
 #include "link_server.hpp"
 #include "wl_server.hpp"
 
@@ -55,6 +57,38 @@ void write_resolv_conf(const std::string& root, const std::string& dns_csv) {
         (void)ignored;
         close(fd);
     }
+}
+
+pid_t spawn_sound_daemon(const std::string& sound_bin, int sound_fd, sound::Shared* sound_hdr, pid_t& cur_pid) {
+    if (sound_bin.empty() || sound_fd < 0 || !sound_hdr) return cur_pid;
+    if (cur_pid > 0 || sound_hdr->alive.load(std::memory_order_acquire) != 0) return cur_pid;
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        perror("[host] fork sound");
+        return cur_pid;
+    }
+    if (pid == 0) {
+        sigset_t empty;
+        sigemptyset(&empty);
+        sigprocmask(SIG_SETMASK, &empty, nullptr);
+        if (sound_fd != 3) {
+            dup2(sound_fd, 3);
+        } else {
+            fcntl(3, F_SETFD, 0);
+        }
+        // Clear CLOEXEC explicitly on FD 3 (driver/sound expects shm on descriptor 3).
+        fcntl(3, F_SETFD, 0);
+        for (int fd = 4; fd < 1024; ++fd) close(fd);
+        char* argv[] = {const_cast<char*>(sound_bin.c_str()), nullptr};
+        execv(sound_bin.c_str(), argv);
+        perror("[host] execv sound");
+        _exit(127);
+    }
+    cur_pid = pid;
+    sound_hdr->wanted.store(0, std::memory_order_release);
+    fprintf(stderr, "[host] spawned sound daemon pid=%d (%s)\n", static_cast<int>(pid), sound_bin.c_str());
+    return pid;
 }
 
 pid_t spawn_guest(const std::string& runtime,
@@ -120,8 +154,9 @@ pid_t spawn_guest(const std::string& runtime,
 void usage() {
     fprintf(stderr,
             "Usage: pocketlinux-host --socket <name> --root <dir> --runtime <libpocketlinux.so>\n"
-            "                        [--phone <dir>] [--size WxH] [--dpi N] [--dns ip,ip]\n"
-            "                        [--log <file>] [--guest-cmd <prog> [args...]]\n");
+            "                        [--sound <libpntsound.so>] [--phone <dir>] [--size WxH]\n"
+            "                        [--dpi N] [--dns ip,ip] [--log <file>]\n"
+            "                        [--guest-cmd <prog> [args...]]\n");
 }
 
 }  // namespace
@@ -130,6 +165,7 @@ int main(int argc, char** argv) {
     std::string sock_name;
     std::string root;
     std::string runtime;
+    std::string sound_bin;
     std::string phone;
     std::string dns;
     std::string log_path;
@@ -141,6 +177,7 @@ int main(int argc, char** argv) {
         if (a == "--socket" && i + 1 < argc) sock_name = argv[++i];
         else if (a == "--root" && i + 1 < argc) root = argv[++i];
         else if (a == "--runtime" && i + 1 < argc) runtime = argv[++i];
+        else if (a == "--sound" && i + 1 < argc) sound_bin = argv[++i];
         else if (a == "--phone" && i + 1 < argc) phone = argv[++i];
         else if (a == "--dns" && i + 1 < argc) dns = argv[++i];
         else if (a == "--log" && i + 1 < argc) log_path = argv[++i];
@@ -175,6 +212,26 @@ int main(int argc, char** argv) {
     mkdir_p(root + "/dev/shm", 01777);
     write_resolv_conf(root, dns);
 
+    // Provision sparse shared memory file for libpntsound.so / ALSA pocket plugin.
+    std::string sound_shm_path = root + "/run/pocket/sound.shm";
+    int sound_fd = open(sound_shm_path.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+    sound::Shared* sound_hdr = nullptr;
+    if (sound_fd >= 0) {
+        fchmod(sound_fd, 0666);
+        if (ftruncate(sound_fd, static_cast<off_t>(sound::kSize)) == 0) {
+            void* m = mmap(nullptr, sound::kHeader, PROT_READ | PROT_WRITE, MAP_SHARED, sound_fd, 0);
+            if (m != MAP_FAILED) {
+                memset(m, 0, sound::kHeader);
+                sound_hdr = static_cast<sound::Shared*>(m);
+                sound_hdr->gain.store(0x3F800000u, std::memory_order_relaxed);  // 1.0f
+                sound_hdr->mute.store(0, std::memory_order_relaxed);
+                sound_hdr->alive.store(0, std::memory_order_relaxed);
+                sound_hdr->wanted.store(0, std::memory_order_relaxed);
+            }
+        }
+    }
+    pid_t sound_pid = -1;
+
     // Block SIGCHLD/SIGTERM/SIGINT and wait via signalfd inside poll() loop.
     sigset_t mask;
     sigemptyset(&mask);
@@ -208,6 +265,13 @@ int main(int argc, char** argv) {
             spawn_guest(runtime, root, phone, log_path, dpi, {"/bin/sh", "-c", cmd});
         }
     };
+    cb.on_dns = [&](const std::string& dns_csv) {
+        write_resolv_conf(root, dns_csv);
+    };
+    cb.on_sound_wake = [&](bool recording) {
+        if (recording) link.send_recording();
+        spawn_sound_daemon(sound_bin, sound_fd, sound_hdr, sound_pid);
+    };
 
     if (!link.start(sock_name, ctrl_sock, width, height, std::move(cb))) {
         close(sfd);
@@ -232,6 +296,10 @@ int main(int argc, char** argv) {
     bool running = true;
     while (running) {
         int timeout = wl.tick_frames();
+        if (sound_hdr && sound_hdr->wanted.load(std::memory_order_acquire) &&
+            !sound_hdr->alive.load(std::memory_order_acquire) && sound_pid <= 0) {
+            spawn_sound_daemon(sound_bin, sound_fd, sound_hdr, sound_pid);
+        }
 
         std::vector<struct pollfd> pfds;
         pfds.push_back({sfd, POLLIN, 0});
@@ -262,7 +330,9 @@ int main(int argc, char** argv) {
                         int st = 0;
                         pid_t wp;
                         while ((wp = waitpid(-1, &st, WNOHANG)) > 0) {
-                            if (wp == guest_pid) {
+                            if (wp == sound_pid) {
+                                sound_pid = -1;
+                            } else if (wp == guest_pid) {
                                 exit_code = WIFEXITED(st) ? WEXITSTATUS(st) : (128 + WTERMSIG(st));
                                 guest_pid = -1;
                                 running = false;
@@ -285,6 +355,11 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (sound_pid > 0) {
+        kill(sound_pid, SIGTERM);
+        waitpid(sound_pid, nullptr, 0);
+        sound_pid = -1;
+    }
     if (guest_pid > 0) {
         kill(-guest_pid, SIGTERM);
         for (int i = 0; i < 20; ++i) {
@@ -300,6 +375,16 @@ int main(int argc, char** argv) {
             waitpid(guest_pid, nullptr, 0);
         }
     }
+    if (sound_hdr) {
+        munmap(sound_hdr, sound::kHeader);
+        sound_hdr = nullptr;
+    }
+    if (sound_fd >= 0) {
+        close(sound_fd);
+        sound_fd = -1;
+    }
+    unlink(sound_shm_path.c_str());
+
     link.send_ended(false);
     wl.stop();
     link.stop();

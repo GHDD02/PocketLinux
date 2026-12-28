@@ -26,7 +26,8 @@ final class Download {
         File part = new File(to.getPath() + ".part");
         HttpURLConnection c = (HttpURLConnection) new URL(address).openConnection();
         try {
-            c.setRequestProperty("User-Agent", "PocketNT");
+            c.setRequestProperty("User-Agent", "PocketLinux");
+            c.setInstanceFollowRedirects(true);
             c.setConnectTimeout(20000);
             c.setReadTimeout(30000);
             if (c.getResponseCode() != 200) throw new IOException(new URL(address).getHost() + ": " + c.getResponseCode());

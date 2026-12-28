@@ -57,6 +57,10 @@ final class Kernel {
         return new File(ctx.getApplicationInfo().nativeLibraryDir, "libplxsetup.so");
     }
 
+    File soundBinary() {
+        return new File(ctx.getApplicationInfo().nativeLibraryDir, "libpntsound.so");
+    }
+
     File root() {
         return new File(ctx.getFilesDir(), "rootfs");
     }
@@ -174,7 +178,7 @@ final class Kernel {
         return null;
     }
 
-    private String dnsServers() {
+    String dnsServers() {
         try {
             ConnectivityManager cm = ctx.getSystemService(ConnectivityManager.class);
             if (cm != null) {
@@ -212,6 +216,8 @@ final class Kernel {
         cmd.add(root().getAbsolutePath());
         cmd.add("--runtime");
         cmd.add(binary().getAbsolutePath());
+        cmd.add("--sound");
+        cmd.add(soundBinary().getAbsolutePath());
         driveD = Older.mayUseFiles(ctx);
         if (driveD) {
             cmd.add("--phone");
@@ -346,7 +352,8 @@ final class Kernel {
         List<String> ours = Arrays.asList(
                 hostBinary().getAbsolutePath(),
                 binary().getAbsolutePath(),
-                setupBinary().getAbsolutePath());
+                setupBinary().getAbsolutePath(),
+                soundBinary().getAbsolutePath());
         File[] procs = new File("/proc").listFiles();
         if (procs == null) return;
         int self = android.os.Process.myPid();

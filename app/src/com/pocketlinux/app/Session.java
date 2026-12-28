@@ -13,6 +13,9 @@ import android.content.pm.ApplicationInfo;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -118,6 +121,16 @@ final class Session implements Link.Listener {
             Intent state = app.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             if (state != null) battery.onReceive(app, state);
         }
+        if (!watchingNetwork) {
+            try {
+                ConnectivityManager cm = app.getSystemService(ConnectivityManager.class);
+                if (cm != null) {
+                    cm.registerDefaultNetworkCallback(netCallback);
+                    watchingNetwork = true;
+                }
+            } catch (RuntimeException ignored) {
+            }
+        }
         SessionService.start(app);
         told = look();
     }
@@ -149,6 +162,20 @@ final class Session implements Link.Listener {
     }
 
     private boolean watchingBattery;
+    private boolean watchingNetwork;
+    private final ConnectivityManager.NetworkCallback netCallback = new ConnectivityManager.NetworkCallback() {
+        @Override
+        public void onAvailable(Network network) {
+            Link l = link;
+            if (l != null) l.dns(kernel.dnsServers());
+        }
+
+        @Override
+        public void onLinkPropertiesChanged(Network network, LinkProperties linkProperties) {
+            Link l = link;
+            if (l != null) l.dns(kernel.dnsServers());
+        }
+    };
     private final BroadcastReceiver battery = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -171,6 +198,14 @@ final class Session implements Link.Listener {
         if (watchingBattery) {
             app.unregisterReceiver(battery);
             watchingBattery = false;
+        }
+        if (watchingNetwork) {
+            try {
+                ConnectivityManager cm = app.getSystemService(ConnectivityManager.class);
+                if (cm != null) cm.unregisterNetworkCallback(netCallback);
+            } catch (RuntimeException ignored) {
+            }
+            watchingNetwork = false;
         }
         SessionService.stop(app);
         needed = false;

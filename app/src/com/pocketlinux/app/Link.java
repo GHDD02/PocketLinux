@@ -382,6 +382,10 @@ final class Link {
         send("B " + state);
     }
 
+    void dns(String csv) {
+        send("D " + csv);
+    }
+
     void image(String line) {
         send(line);
     }

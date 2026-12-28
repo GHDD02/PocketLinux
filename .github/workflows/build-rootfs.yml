@@ -20,14 +20,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install mmdebstrap, zstd, and Debian archive keyring
+      - name: Install mmdebstrap, zstd, Debian archive keyring, and ALSA dev toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y mmdebstrap zstd debian-archive-keyring
+          sudo apt-get install -y mmdebstrap zstd debian-archive-keyring gcc g++ libasound2-dev
+
+      - name: Build ARM64 ALSA pocket PCM plugin
+        run: |
+          mkdir -p build-rootfs
+          g++ -O2 -shared -fPIC -std=c++20 -fno-exceptions -fno-rtti -nostdlib++ \
+            linux-drivers/alsa/pcm_pocket.cpp -lasound \
+            -o build-rootfs/libasound_module_pcm_pocket.so
+          nm -D build-rootfs/libasound_module_pcm_pocket.so | grep _snd_pcm_pocket_open
 
       - name: Build Debian 13 (Trixie) ARM64 rootfs
         run: |
-          sudo ./scripts/make_debian_rootfs.sh
+          PLX_ALSA_PLUGIN="$PWD/build-rootfs/libasound_module_pcm_pocket.so" sudo -E ./scripts/make_debian_rootfs.sh
           sudo chown -R "$USER:$USER" build-rootfs
           ls -lh build-rootfs/
           cat build-rootfs/manifest.json

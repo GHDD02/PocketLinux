@@ -48,7 +48,7 @@ Requirements: Linux x86_64/arm64, OpenJDK 21, CMake, Ninja, `zip`, Android SDK (
 - [x] **Stage 0:** PocketNT v0.2.5 fork, cleanup, Gradle-free APK build & API 29+ check
 - [x] **Stage 1:** `libpocketlinux.so` (selective `seccomp`, ELF64/`#!` loader, `fakeroot`, SysV SHM, `rseq`, `vfork`/`clone3`)
 - [x] **Stage 2:** `libpocketlinux_host.so` Wayland bridge (US+RU XKB, clipboard, resize, `xdg-open`), `libplxsetup.so` extractor, `Setup.java` UI, `make_debian_rootfs.sh`, GitHub Actions CI & Releases
-- [ ] **Stage 3:** Audio (`libasound_module_pcm_pocket.so` → `libpntsound.so` AAudio mixer) & full desktop integration
+- [x] **Stage 3:** Audio (`libasound_module_pcm_pocket.so` → `libpntsound.so` AAudio mixer), live DNS sync, one-tap Debian 13 download
 - [ ] **Stage 4:** Hardware GPU acceleration (`libvulkan_pocket.so` → `libpntvk.so` + Mesa Zink)
 
 ## License & Attribution

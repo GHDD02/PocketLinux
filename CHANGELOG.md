@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.0 — Stage 3 (ALSA → AAudio Sound, Live DNS Sync, One-Tap Debian 13 Download)
+
+- Added zero-`libstdc++` ALSA external PCM `ioplug` module (`linux-drivers/alsa/pcm_pocket.cpp`, `libasound_module_pcm_pocket.so`) supporting `S16_LE` and `FLOAT_LE` stereo 48 kHz with 10 ms `timerfd` polling and futex-backed `drain()`.
+- Provisioned sparse `/run/pocket/sound.shm` (`driver/common/sound.hpp` ABI) and on-demand `libpntsound.so` supervision in `libpocketlinux_host.so`, with automatic mic permission trigger (`a\n`) on capture.
+- Added live DNS refresh (`D <csv>` via `ConnectivityManager.NetworkCallback` in `Session.java` -> `/etc/resolv.conf` rewrite in `pocketlinux-host`).
+- Added one-tap **«Скачать Debian 13»** download & SHA-256 verification flow in `Setup.java` fetching `manifest.json` + `debian13-arm64-labwc.tar.zst` directly from GitHub Releases.
+- Added `scripts/test_stage3.sh` (ALSA client -> `sound.shm` -> mixer energy/RMS check + live DNS test) and embedded ARM64 `libasound_module_pcm_pocket.so` into `debian13-arm64-labwc.tar.zst` in `build-rootfs.yml`.
+
 ## v0.2.0 — Stage 0, 1 & 2 (GUI MVP + GitHub Actions CI)
 
 - Forked and cleaned `everettjf/PocketNT v0.2.5` (GPL-3.0) into `PocketLinux` (`com.pocketlinux.app`), preserving `driver/sound`, `driver/vulkan`, `driver/gl`, and the Gradle-free Android APK build (`targetSdkVersion=36`, API 29+ verified by `check_api.py`).

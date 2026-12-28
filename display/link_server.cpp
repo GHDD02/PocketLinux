@@ -253,6 +253,10 @@ void LinkServer::handle_control_io(int fd) {
 void LinkServer::process_control_line(const std::string& line) {
     if (line.rfind("open ", 0) == 0 && line.size() > 5) {
         send_hand_over("open", line.substr(5));
+    } else if (line == "sound") {
+        if (cb_.on_sound_wake) cb_.on_sound_wake(false);
+    } else if (line == "sound record") {
+        if (cb_.on_sound_wake) cb_.on_sound_wake(true);
     }
 }
 
@@ -348,6 +352,12 @@ void LinkServer::process_line(const std::string& line) {
             }
             break;
         }
+        case 'D': {
+            if (line.size() > 2 && cb_.on_dns) {
+                cb_.on_dns(line.substr(2));
+            }
+            break;
+        }
         default:
             break;
     }
@@ -406,6 +416,10 @@ void LinkServer::send_cursor_clip(int l, int t, int r, int b) {
 
 void LinkServer::send_stay_awake(bool on) {
     send_line(on ? "y 1\n" : "y 0\n");
+}
+
+void LinkServer::send_recording() {
+    send_line("a\n");
 }
 
 void LinkServer::send_clipboard(const std::string& text) {

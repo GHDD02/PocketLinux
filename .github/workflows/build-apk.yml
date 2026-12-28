@@ -28,13 +28,16 @@ jobs:
       - name: Install host build and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build libwayland-dev libxkbcommon-dev zstd
+          sudo apt-get install -y cmake ninja-build libwayland-dev libxkbcommon-dev libasound2-dev zstd
 
       - name: Run Stage 1 tests
         run: ./scripts/test_stage1.sh
 
       - name: Run Stage 2 tests
         run: ./scripts/test_stage2.sh
+
+      - name: Run Stage 3 tests
+        run: ./scripts/test_stage3.sh
 
   build-apk:
     name: Build Signed ARM64 APK

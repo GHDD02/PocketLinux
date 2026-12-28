@@ -18,6 +18,9 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
@@ -25,16 +28,18 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Setup screen for PocketLinux: shows runtime status and runs streaming extraction of
- * Debian 13 ARM64 rootfs archives (.tar.zst / .tar.gz / .tar) via libplxsetup.so.
+ * Setup screen for PocketLinux: shows runtime status, downloads Debian 13 ARM64 rootfs from
+ * GitHub Releases with SHA-256 verification, and runs streaming extraction via libplxsetup.so.
  */
 final class Setup {
     static final int PICK = 1001;
+    private static final String RELEASE_BASE = "https://github.com/GHDD02/PocketLinux/releases/latest/download/";
 
     private final Activity activity;
     private final Kernel kernel;
@@ -45,6 +50,7 @@ final class Setup {
     private final TextView status;
     private final ProgressBar progress;
     private final TextView progressText;
+    private final Button downloadBtn;
     private final Button installBtn;
     private final Button pickBtn;
     private final Button checkBtn;
@@ -74,7 +80,7 @@ final class Setup {
         box.addView(title);
 
         TextView sub = new TextView(activity);
-        sub.setText("Debian 13 (Trixie) ARM64 · Labwc (Wayland) + Waybar + Xwayland");
+        sub.setText("Debian 13 (Trixie) ARM64 · Labwc (Wayland) + Waybar + ALSA/AAudio");
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         sub.setTextColor(activity.getColor(R.color.faint));
         sub.setPadding(0, dp(4), 0, dp(20));
@@ -106,6 +112,11 @@ final class Setup {
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.START);
         buttons.setPadding(0, dp(20), 0, 0);
+
+        downloadBtn = new Button(activity);
+        downloadBtn.setText("Скачать Debian 13");
+        downloadBtn.setOnClickListener(v -> downloadAndInstall());
+        buttons.addView(downloadBtn);
 
         installBtn = new Button(activity);
         installBtn.setText("Установить rootfs");
@@ -163,18 +174,20 @@ final class Setup {
         File bin = kernel.binary();
         File host = kernel.hostBinary();
         File setupBin = kernel.setupBinary();
+        File soundBin = kernel.soundBinary();
         File tar = kernel.importTar();
         String abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "?";
         StringBuilder sb = new StringBuilder();
-        sb.append("Stage:   2 (Wayland/Labwc MVP + plxsetup)\n");
+        sb.append("Stage:   3 (Wayland/Labwc + ALSA/AAudio + Online Rootfs)\n");
         sb.append("Android: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
         sb.append("ABI:     ").append(abi).append(", page size: ").append(pageKb).append(" KB\n");
         sb.append("Runtime: ").append(bin.exists() ? "[OK] " : "[MISSING] ").append(bin.getName()).append('\n');
         sb.append("Host:    ").append(host.exists() ? "[OK] " : "[MISSING] ").append(host.getName()).append('\n');
         sb.append("Setup:   ").append(setupBin.exists() ? "[OK] " : "[MISSING] ").append(setupBin.getName()).append('\n');
+        sb.append("Audio:   ").append(soundBin.exists() ? "[OK] " : "[MISSING] ").append(soundBin.getName()).append('\n');
         sb.append("Rootfs:  ").append(kernel.installed() ? "[INSTALLED] " : "[EMPTY] ").append(kernel.root().getAbsolutePath()).append('\n');
         sb.append("Import:  ").append(tar.isFile() ? "[FOUND] " : "[none] ").append(tar.getAbsolutePath()).append('\n');
-        sb.append("\nPush rootfs archive via ADB:\n");
+        sb.append("\nOr push rootfs archive via ADB:\n");
         sb.append("adb push debian13-arm64-labwc.tar.zst ").append(tar.getParent()).append("/rootfs.tar.zst");
         status.setText(sb.toString());
 
@@ -182,11 +195,13 @@ final class Setup {
         checkBtn.setVisibility(kernel.installed() ? View.VISIBLE : View.GONE);
     }
 
-    private void setBusy(boolean on, String msg) {
+    private void setBusy(boolean on, boolean indeterminate, String msg) {
         busy = on;
         progress.setVisibility(on ? View.VISIBLE : View.GONE);
+        progress.setIndeterminate(indeterminate);
         progressText.setVisibility(on ? View.VISIBLE : View.GONE);
         if (msg != null) progressText.setText(msg);
+        downloadBtn.setEnabled(!on);
         installBtn.setEnabled(!on);
         pickBtn.setEnabled(!on);
         checkBtn.setEnabled(!on);
@@ -205,127 +220,214 @@ final class Setup {
             Toast.makeText(activity, "Файл архива не найден: " + tar.getName(), Toast.LENGTH_LONG).show();
             return;
         }
-        startExtract(tar.getAbsolutePath(), null, "Распаковка " + tar.getName() + "...");
+        startExtract(tar.getAbsolutePath(), null, null, "Распаковка " + tar.getName() + "...");
     }
 
     void picked(Uri uri) {
         if (busy || uri == null) return;
-        startExtract("-", uri, "Распаковка выбранного архива...");
+        startExtract("-", uri, null, "Распаковка выбранного архива...");
     }
 
-    private void startExtract(String archiveArg, Uri streamUri, String initialMsg) {
+    private void downloadAndInstall() {
+        if (busy) return;
         aborted = false;
-        setBusy(true, initialMsg);
+        setBusy(true, true, "Загрузка manifest.json...");
         new Thread(() -> {
-            File dest = kernel.newRoot();
-            Kernel.deleteTree(dest);
-            dest.mkdirs();
-
-            List<String> cmd = new ArrayList<>();
-            cmd.add(kernel.setupBinary().getAbsolutePath());
-            cmd.add("--extract");
-            cmd.add(archiveArg);
-            cmd.add("--dest");
-            cmd.add(dest.getAbsolutePath());
-
-            String lastErr = null;
-            int code = -1;
-            try {
-                ProcessBuilder pb = new ProcessBuilder(cmd).directory(activity.getFilesDir());
-                Process p = extractProc = pb.start();
-
-                Thread feeder = null;
-                if (streamUri != null) {
-                    feeder = new Thread(() -> {
-                        try (InputStream in = activity.getContentResolver().openInputStream(streamUri);
-                             OutputStream out = p.getOutputStream()) {
-                            if (in == null) return;
-                            byte[] buf = new byte[65536];
-                            int n;
-                            while (!aborted && (n = in.read(buf)) > 0) {
-                                out.write(buf, 0, n);
-                            }
-                            out.flush();
-                        } catch (IOException ignored) {
-                        }
-                    }, "plxsetup-feed");
-                    feeder.start();
-                } else {
-                    p.getOutputStream().close();
-                }
-
-                StringBuilder errBuf = new StringBuilder();
-                Thread errReader = new Thread(() -> {
-                    try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getErrorStream(), StandardCharsets.UTF_8))) {
-                        String line;
-                        while ((line = br.readLine()) != null) {
-                            errBuf.append(line).append('\n');
-                        }
-                    } catch (IOException ignored) {
-                    }
-                }, "plxsetup-err");
-                errReader.start();
-
-                try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        if (line.startsWith("PROGRESS ")) {
-                            String[] parts = line.split(" ");
-                            if (parts.length >= 3) {
-                                long mb = Long.parseLong(parts[1]) / (1024L * 1024L);
-                                String entries = parts[2];
-                                String msg = String.format(Locale.ROOT, "Распаковано %s объектов (%d МБ)...", entries, mb);
-                                main.post(() -> {
-                                    if (busy) progressText.setText(msg);
-                                });
-                            }
-                        }
-                    }
-                }
-
-                code = p.waitFor();
-                errReader.join(1000);
-                if (feeder != null) feeder.join(1000);
-                if (errBuf.length() > 0) lastErr = errBuf.toString().trim();
-            } catch (IOException | InterruptedException | RuntimeException e) {
-                lastErr = e.getMessage();
-                if (e instanceof InterruptedException) Thread.currentThread().interrupt();
-            } finally {
-                extractProc = null;
-            }
-
-            if (aborted) {
-                Kernel.deleteTree(dest);
-                main.post(() -> {
-                    setBusy(false, null);
-                    refresh();
-                });
+            File extDir = activity.getExternalFilesDir(null);
+            if (extDir == null) {
+                fail("Внешнее хранилище приложения недоступно");
                 return;
             }
+            extDir.mkdirs();
+            File manifestFile = new File(activity.getCacheDir(), "manifest.json");
+            File targetTar = new File(extDir, "rootfs.tar.zst");
+            try {
+                Download.get(activity, RELEASE_BASE + "manifest.json", null, manifestFile, (d, a) -> !aborted);
+                String json = new String(Files.readAllBytes(manifestFile.toPath()), StandardCharsets.UTF_8);
+                JSONObject obj = new JSONObject(json);
+                String fileName = obj.getString("file");
+                String sha256 = obj.getString("sha256");
 
-            if (code == 0) {
-                try {
-                    kernel.replaceRoot(dest);
+                main.post(() -> {
+                    if (busy) {
+                        progress.setIndeterminate(false);
+                        progress.setMax(100);
+                        progress.setProgress(0);
+                        progressText.setText("Скачивание Debian 13...");
+                    }
+                });
+
+                Download.get(activity, RELEASE_BASE + fileName, sha256, targetTar, (got, all) -> {
+                    long mbGot = got / (1024L * 1024L);
+                    long mbAll = all / (1024L * 1024L);
+                    int pct = all > 0 ? (int) Math.min(100L, got * 100L / all) : 0;
+                    String msg = all > 0
+                            ? String.format(Locale.ROOT, "Скачивание Debian 13: %d / %d МБ (%d%%)", mbGot, mbAll, pct)
+                            : String.format(Locale.ROOT, "Скачивание Debian 13: %d МБ", mbGot);
                     main.post(() -> {
-                        setBusy(false, null);
+                        if (busy) {
+                            if (all > 0) progress.setProgress(pct);
+                            progressText.setText(msg);
+                        }
+                    });
+                    return !aborted;
+                });
+
+                if (aborted) {
+                    main.post(() -> {
+                        setBusy(false, true, null);
                         refresh();
-                        Toast.makeText(activity, "Debian 13 rootfs установлен!", Toast.LENGTH_SHORT).show();
-                        done.run();
                     });
                     return;
-                } catch (IOException e) {
-                    lastErr = e.getMessage();
+                }
+                main.post(() -> {
+                    progress.setIndeterminate(true);
+                    progressText.setText("Распаковка Debian 13 (SHA-256 проверен)...");
+                });
+                runExtractSync(targetTar.getAbsolutePath(), null, sha256);
+            } catch (IOException | JSONException | RuntimeException e) {
+                if (aborted) {
+                    main.post(() -> {
+                        setBusy(false, true, null);
+                        refresh();
+                    });
+                } else {
+                    fail(e.getMessage());
+                }
+            } finally {
+                manifestFile.delete();
+            }
+        }, "plx-download").start();
+    }
+
+    private void fail(String err) {
+        final String text = err != null && !err.isEmpty() ? err : "ошибка";
+        main.post(() -> {
+            setBusy(false, true, null);
+            refresh();
+            Toast.makeText(activity, "Ошибка: " + text, Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private void startExtract(String archiveArg, Uri streamUri, String sha256, String initialMsg) {
+        aborted = false;
+        setBusy(true, true, initialMsg);
+        new Thread(() -> runExtractSync(archiveArg, streamUri, sha256), "plxsetup-run").start();
+    }
+
+    private void runExtractSync(String archiveArg, Uri streamUri, String sha256) {
+        File dest = kernel.newRoot();
+        Kernel.deleteTree(dest);
+        dest.mkdirs();
+
+        List<String> cmd = new ArrayList<>();
+        cmd.add(kernel.setupBinary().getAbsolutePath());
+        cmd.add("--extract");
+        cmd.add(archiveArg);
+        cmd.add("--dest");
+        cmd.add(dest.getAbsolutePath());
+        if (sha256 != null && !sha256.isEmpty()) {
+            cmd.add("--sha256");
+            cmd.add(sha256);
+        }
+
+        String lastErr = null;
+        int code = -1;
+        try {
+            ProcessBuilder pb = new ProcessBuilder(cmd).directory(activity.getFilesDir());
+            Process p = extractProc = pb.start();
+
+            Thread feeder = null;
+            if (streamUri != null) {
+                feeder = new Thread(() -> {
+                    try (InputStream in = activity.getContentResolver().openInputStream(streamUri);
+                         OutputStream out = p.getOutputStream()) {
+                        if (in == null) return;
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while (!aborted && (n = in.read(buf)) > 0) {
+                            out.write(buf, 0, n);
+                        }
+                        out.flush();
+                    } catch (IOException ignored) {
+                    }
+                }, "plxsetup-feed");
+                feeder.start();
+            } else {
+                p.getOutputStream().close();
+            }
+
+            StringBuilder errBuf = new StringBuilder();
+            Thread errReader = new Thread(() -> {
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getErrorStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        errBuf.append(line).append('\n');
+                    }
+                } catch (IOException ignored) {
+                }
+            }, "plxsetup-err");
+            errReader.start();
+
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    if (line.startsWith("PROGRESS ")) {
+                        String[] parts = line.split(" ");
+                        if (parts.length >= 3) {
+                            long mb = Long.parseLong(parts[1]) / (1024L * 1024L);
+                            String entries = parts[2];
+                            String msg = String.format(Locale.ROOT, "Распаковано %s объектов (%d МБ)...", entries, mb);
+                            main.post(() -> {
+                                if (busy) progressText.setText(msg);
+                            });
+                        }
+                    }
                 }
             }
 
+            code = p.waitFor();
+            errReader.join(1000);
+            if (feeder != null) feeder.join(1000);
+            if (errBuf.length() > 0) lastErr = errBuf.toString().trim();
+        } catch (IOException | InterruptedException | RuntimeException e) {
+            lastErr = e.getMessage();
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
+        } finally {
+            extractProc = null;
+        }
+
+        if (aborted) {
             Kernel.deleteTree(dest);
-            final String errText = lastErr != null && !lastErr.isEmpty() ? lastErr : ("exit code " + code);
             main.post(() -> {
-                setBusy(false, null);
+                setBusy(false, true, null);
                 refresh();
-                Toast.makeText(activity, "Ошибка установки: " + errText, Toast.LENGTH_LONG).show();
             });
-        }, "plxsetup-run").start();
+            return;
+        }
+
+        if (code == 0) {
+            try {
+                kernel.replaceRoot(dest);
+                main.post(() -> {
+                    setBusy(false, true, null);
+                    refresh();
+                    Toast.makeText(activity, "Debian 13 rootfs установлен!", Toast.LENGTH_SHORT).show();
+                    done.run();
+                });
+                return;
+            } catch (IOException e) {
+                lastErr = e.getMessage();
+            }
+        }
+
+        Kernel.deleteTree(dest);
+        final String errText = lastErr != null && !lastErr.isEmpty() ? lastErr : ("exit code " + code);
+        main.post(() -> {
+            setBusy(false, true, null);
+            refresh();
+            Toast.makeText(activity, "Ошибка установки: " + errText, Toast.LENGTH_LONG).show();
+        });
     }
 
     void onLook() {
