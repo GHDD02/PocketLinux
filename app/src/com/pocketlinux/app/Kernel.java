@@ -1,0 +1,319 @@
+package com.pocketlinux.app;
+
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.os.SystemClock;
+import android.system.Os;
+import android.system.OsConstants;
+import android.util.Log;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/**
+ * Runs pocketnt, the user-mode NT kernel, as a child of the app.
+ *
+ * pocketnt ships as lib/arm64-v8a/libpocketnt.so so that Android installs it into the
+ * app's native library directory, the one place an app may execute its own files from.
+ * What runs here is the session host: one desktop that every program shares, served on an
+ * abstract socket that {@link Link} connects to and starts programs through.
+ */
+final class Kernel {
+    static final String TAG = "PocketLinux";
+
+    private final Context ctx;
+    private Process proc;
+    private String socket;
+    private volatile boolean driveD;
+    private volatile Integer exit;
+    private String why = "?";      // the last session's last words
+    static final int LOGS = 3;     // of sessions that are kept
+    private volatile long began, seen;  // when it was started, and when its desktop was seen
+
+    Kernel(Context ctx) {
+        this.ctx = ctx.getApplicationContext();
+    }
+
+    File binary() {
+        return new File(ctx.getApplicationInfo().nativeLibraryDir, "libpocketlinux.so");
+    }
+
+    File root() {
+        return new File(ctx.getFilesDir(), "rootfs");
+    }
+
+    /** Where a root is made before it takes the place of the one there. */
+    File newRoot() {
+        return new File(ctx.getFilesDir(), "rootfs.importing");
+    }
+
+    /** A Debian rootfs archive pushed here with adb. */
+    File importTar() {
+        return new File(ctx.getExternalFilesDir(null), "rootfs.tar.zst");
+    }
+
+    private File oldRoot() {
+        return new File(ctx.getFilesDir(), "rootfs.old");
+    }
+
+    static boolean isLinuxRoot(File dir) {
+        return new File(dir, "lib/ld-linux-aarch64.so.1").isFile()
+                || new File(dir, "usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1").isFile()
+                || new File(dir, "bin/sh").isFile();
+    }
+
+    /** Puts a new root in place. The user's own files come along from the one there was. */
+    void replaceRoot(File made) throws IOException {
+        if (!isLinuxRoot(made)) throw new IOException("ld-linux-aarch64.so.1 / bin/sh");
+        deleteTree(oldRoot());
+        if (root().exists() && !root().renameTo(oldRoot())) throw new IOException("rename " + root());
+        if (!made.renameTo(root())) throw new IOException("rename " + made);
+        tidy();
+    }
+
+    /** Finishes what replaceRoot() began, at the next start if the app ended in between. */
+    void tidy() {
+        File old = oldRoot();
+        if (!old.exists()) return;
+        if (!installed()) {
+            if (!root().exists() && !old.renameTo(root())) Log.i(TAG, "the old root is lost");
+            return;
+        }
+        File oldHome = new File(old, "home/user"), newHome = new File(root(), "home/user");
+        File[] files = oldHome.listFiles();
+        if (files != null) {
+            newHome.mkdirs();
+            for (File f : files) {
+                File there = new File(newHome, f.getName());
+                if (!there.exists() && !f.renameTo(there)) {
+                    Log.i(TAG, "not kept: " + f);
+                    return;
+                }
+            }
+        }
+        new Thread(() -> deleteTree(old), "pocketlinux-tidy").start();
+    }
+
+    static void deleteTree(File f) {
+        if (!Files.isSymbolicLink(f.toPath())) {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) deleteTree(k);
+        }
+        f.delete();
+    }
+
+    File log() {
+        return log(0);
+    }
+
+    /** The log of the session that runs or ran last (0), or of one before it. */
+    File log(int ago) {
+        return new File(ctx.getFilesDir(), ago == 0 ? "pocketlinux.log" : "pocketlinux." + ago + ".log");
+    }
+
+    /** Begins a new log, keeping previous session logs for problem reports. */
+    private void nextLog() {
+        for (int i = LOGS - 1; i > 0; i--) if (log(i - 1).isFile() && !log(i - 1).renameTo(log(i))) log(i).delete();
+        log().delete();
+        note("PocketLinux " + Updates.version(ctx) + ", pages " + pageSize() + (Gpu.unfit() ? ", without the GPU" : ""));
+    }
+
+    /** A line of the app's own in the log. */
+    private void note(String what) {
+        try {
+            Files.write(log().toPath(), String.format(java.util.Locale.ROOT, "[app] %s, %.3f in this log: %s\n",
+                    java.time.Instant.now(), SystemClock.uptimeMillis() % 10_000_000 / 1000.0, what).getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            Log.i(TAG, "log: " + e);
+        }
+    }
+
+    boolean installed() {
+        return isLinuxRoot(root());
+    }
+
+    synchronized boolean running() {
+        return proc != null && proc.isAlive();
+    }
+
+    /** The abstract socket the running session is served on. */
+    synchronized String socket() {
+        return socket;
+    }
+
+    static long pageSize() {
+        return Os.sysconf(OsConstants._SC_PAGESIZE);
+    }
+
+    /** PocketLinux supports both 4 KB and 16 KB host page sizes dynamically via AT_PAGESZ. */
+    static String unfit(Context ctx) {
+        return null;
+    }
+
+    /**
+     * Starts a session with a display of the given size and DPI, ending one that runs.
+     */
+    synchronized void start(int width, int height, int dpi, Runnable ended) throws IOException {
+        stop();
+        nextLog();
+        socket = "pocketlinux." + android.os.Process.myPid() + "." + System.nanoTime();
+        List<String> cmd = new ArrayList<>();
+        cmd.add(binary().getAbsolutePath());
+        cmd.add("--root");
+        cmd.add(root().getAbsolutePath());
+        driveD = Older.mayUseFiles(ctx);
+        if (driveD) {
+            cmd.add("--phone");
+            cmd.add(LinuxFiles.storage().getAbsolutePath());
+        }
+        cmd.add("--log");
+        cmd.add(log().getAbsolutePath());
+        cmd.add("-v");
+        cmd.add("--");
+        cmd.add("/bin/sh");
+        ProcessBuilder pb = new ProcessBuilder(cmd)
+                .directory(ctx.getFilesDir())
+                .redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.appendTo(log()));
+        pb.environment().put("TMPDIR", ctx.getCacheDir().getAbsolutePath());
+        pb.environment().put("POCKETLINUX_SCREEN_SIZE", width + "x" + height);
+        pb.environment().put("POCKETLINUX_DPI", String.valueOf(dpi));
+        pb.environment().put("POCKETLINUX_SOCKET", socket);
+        if (Gpu.unfit()) pb.environment().put("POCKETLINUX_GPU", "0");
+        if ((ctx.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            File more = new File(ctx.getFilesDir(), "environment");
+            if (more.exists())
+                for (String line : new String(Files.readAllBytes(more.toPath()), StandardCharsets.UTF_8).split("\n"))
+                    if (line.indexOf('=') > 0) pb.environment().put(line.substring(0, line.indexOf('=')), line.substring(line.indexOf('=') + 1).trim());
+        }
+        exit = null;
+        seen = 0;
+        began = SystemClock.elapsedRealtime();
+        Process p = proc = pb.start();
+        new Thread(() -> {
+            try {
+                int code = p.waitFor();
+                synchronized (this) {
+                    if (proc != p) return;  // we ended it
+                    why = lastLine();
+                    exit = code;
+                    note("ended with " + code);
+                    notifyAll();
+                }
+                Log.i(TAG, "the session ended with " + code);
+                ended.run();
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }, "pocketnt-watch").start();
+        Log.i(TAG, "started " + cmd);
+    }
+
+    /** The desktop can be seen. */
+    void hasDesktop() {
+        if (seen != 0) return;
+        seen = SystemClock.elapsedRealtime();
+        note("the desktop is seen");
+    }
+
+    boolean desktopSeen() {
+        return seen != 0;
+    }
+
+    /** The session's connection broke: gives its process a moment to end, so that it is known how. */
+    synchronized void awaitExit() {
+        try {
+            if (proc != null && exit == null) wait(1000);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Why the last session ended when nobody wanted it to, in words that help. */
+    String why() {
+        Integer code = exit;
+        if (root().getUsableSpace() < 100_000_000) return ctx.getString(R.string.lost_space);
+        if (code == null) return ctx.getString(R.string.lost_about);
+        if (code == 128 + OsConstants.SIGKILL) return ctx.getString(R.string.lost_killed);
+        if (code == 128 + OsConstants.SIGSYS) return ctx.getString(R.string.lost_forbidden);
+        if (code == 127) return ctx.getString(R.string.lost_fatal, why);
+        if (code > 128) return ctx.getString(R.string.lost_crashed, code - 128);
+        return ctx.getString(R.string.lost_about);
+    }
+
+    /** The kernel's last words, when it could not go on. */
+    private String lastLine() {
+        try {
+            String[] lines = new String(Files.readAllBytes(log().toPath()), java.nio.charset.StandardCharsets.UTF_8).trim().split("\n");
+            String last = Report.plain(lines[lines.length - 1]);
+            return last.substring(0, Math.min(last.length(), 200));
+        } catch (IOException e) {
+            return "?";
+        }
+    }
+
+    /** How the last session went, for a report. */
+    String story() {
+        if (began == 0) return "none yet";
+        return (seen == 0 ? "no desktop seen" : "desktop after " + (seen - began) / 100 / 10.0 + " s")
+                + (exit != null ? ", ended with " + exit : running() ? ", runs" : ", was ended")
+                + (Gpu.unfit() ? ", without the GPU" : "");
+    }
+
+    /** Whether the running session has the phone's storage as drive D:. */
+    boolean hasDriveD() {
+        return driveD;
+    }
+
+    /** Waits for a session that is ending by itself, then tidies up. */
+    synchronized void finish() {
+        try {
+            if (proc != null) proc.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        stop();
+    }
+
+    synchronized void stop() {
+        if (proc == null) return;
+        proc.destroy();
+        try {
+            if (!proc.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) proc.destroyForcibly();
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        proc = null;
+        killStrays();
+    }
+
+    /** Ends kernel processes left behind by an app process that died. */
+    void killStrays() {
+        List<String> ours = Arrays.asList(binary().getAbsolutePath(),
+                new File(binary().getParentFile(), "libplxsetup.so").getAbsolutePath());
+        File[] procs = new File("/proc").listFiles();
+        if (procs == null) return;
+        int self = android.os.Process.myPid();
+        for (File p : procs) {
+            int pid;
+            try {
+                pid = Integer.parseInt(p.getName());
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            if (pid == self) continue;
+            try {
+                String exe = new File(p, "exe").getCanonicalPath();
+                if (ours.contains(exe)) android.os.Process.killProcess(pid);
+            } catch (IOException | SecurityException ignored) {
+            }
+        }
+    }
+}

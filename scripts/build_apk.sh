@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Builds the PocketLinux Android app without Gradle: aapt2, javac, d8, check_api, zipalign, apksigner.
+# Packages build/android/pocketlinux as lib/arm64-v8a/libpocketlinux.so,
+# pntsound as libpntsound.so, pntvk as libpntvk.so, and pntgl as libpntgl.so.
+# POCKETLINUX_APP_ID=com.pocketlinux.app.test builds a side-by-side test APK.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/opt/android-sdk}}"
+BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
+PLATFORM="$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)"
+ANDROID_JAR="$PLATFORM/android.jar"
+JAVAC="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
+
+OUT="$ROOT/build-apk"
+"$ROOT/scripts/build_native.sh"
+
+rm -rf "$OUT"
+mkdir -p "$OUT/res" "$OUT/classes" "$OUT/dex" "$OUT/apk/lib/arm64-v8a" "$OUT/apk/assets"
+
+ID="${POCKETLINUX_APP_ID:-com.pocketlinux.app}"
+sed "s/com\.pocketlinux\.app\.files/$ID.files/" "$ROOT/app/AndroidManifest.xml" > "$OUT/AndroidManifest.xml"
+"$BT/aapt2" compile --dir "$ROOT/app/res" -o "$OUT/res/compiled.zip"
+"$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" \
+  --manifest "$OUT/AndroidManifest.xml" --rename-manifest-package "$ID" --java "$OUT/gen" \
+  $([[ -n "${POCKETLINUX_RELEASE:-}" ]] || echo --debug-mode) \
+  "$OUT/res/compiled.zip"
+
+"$JAVAC" --release 17 -nowarn -classpath "$ANDROID_JAR" -d "$OUT/classes" \
+  $(find "$ROOT/app/src" "$OUT/gen" -name '*.java')
+"$BT/d8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$OUT/dex" \
+  $(find "$OUT/classes" -name '*.class')
+[[ ! -f "$PLATFORM/data/api-versions.xml" ]] ||
+  "$ROOT/scripts/check_api.py" "$BT/dexdump" "$PLATFORM/data/api-versions.xml" "$OUT/dex/classes.dex"
+
+cp "$ROOT/build/android/pocketlinux" "$OUT/apk/lib/arm64-v8a/libpocketlinux.so"
+cp "$ROOT/build/android/pntsound" "$OUT/apk/lib/arm64-v8a/libpntsound.so"
+cp "$ROOT/build/android/pntvk" "$OUT/apk/lib/arm64-v8a/libpntvk.so"
+cp "$ROOT/build/android/pntgl" "$OUT/apk/lib/arm64-v8a/libpntgl.so"
+
+NDK="${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)}"
+STRIP="$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip 2>/dev/null | head -1 || true)"
+[[ -n "$STRIP" ]] && "$STRIP" --strip-debug "$OUT"/apk/lib/arm64-v8a/*.so
+
+cp "$OUT/base.apk" "$OUT/unsigned.apk"
+(cd "$OUT/dex" && zip -q -X "$OUT/unsigned.apk" classes.dex)
+(cd "$OUT/apk" && zip -q -X -r "$OUT/unsigned.apk" lib)
+
+"$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
+KS="${POCKETLINUX_KEYSTORE:-$HOME/.android/debug.keystore}"
+"$BT/apksigner" sign --ks "$KS" --ks-pass "pass:${POCKETLINUX_KS_PASS:-android}" \
+  --out "$OUT/PocketLinux.apk" "$OUT/aligned.apk"
+echo "[apk] $OUT/PocketLinux.apk"

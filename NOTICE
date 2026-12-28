@@ -1,0 +1,14 @@
+PocketLinux
+============
+
+PocketLinux is a fork and adaptation of PocketNT v0.2.5
+(https://github.com/everettjf/PocketNT/releases/tag/v0.2.5)
+licensed under the GNU General Public License v3.0 (see LICENSE).
+
+Original PocketNT copyright and contributions belong to everettjf and
+PocketNT contributors.
+
+The Android robot in the launcher icon (if reused) is reproduced or modified
+from work created and shared by Google and used according to terms described
+in the Creative Commons 3.0 Attribution License
+(https://creativecommons.org/licenses/by/3.0/).

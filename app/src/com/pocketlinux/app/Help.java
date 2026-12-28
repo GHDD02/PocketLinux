@@ -1,0 +1,52 @@
+package com.pocketlinux.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** Where users find the project and each other. */
+final class Help {
+    private static final String DISCORD = "https://discord.gg/GJquA7AbEs";
+    private static final String TELEGRAM = "https://t.me/pocketnt";
+
+    private Help() { }
+
+    static void show(Activity a) {
+        List<CharSequence> names = new ArrayList<>();
+        List<Runnable> does = new ArrayList<>();
+        names.add(a.getString(R.string.help_report));
+        does.add(() -> Report.show(a));
+        if (Gpu.fits()) {
+            boolean off = Gpu.unwanted(a);
+            names.add(a.getString(off ? R.string.gpu_on : R.string.gpu_off));
+            does.add(() -> {
+                Gpu.want(a, off);
+                Toast.makeText(a, R.string.gpu_next_start, Toast.LENGTH_LONG).show();
+            });
+        }
+        names.add(a.getString(R.string.help_updates, Updates.version(a)));
+        does.add(() -> Updates.lookNow(a));
+        names.add(a.getString(R.string.help_discord));
+        does.add(() -> open(a, DISCORD));
+        names.add(a.getString(R.string.help_telegram));
+        does.add(() -> open(a, TELEGRAM));
+        new AlertDialog.Builder(a).setTitle(R.string.help)
+                .setItems(names.toArray(new CharSequence[0]), (d, i) -> does.get(i).run())
+                .setNegativeButton(R.string.close, null).show();
+    }
+
+    /** Opens a web page in the browser, or the app that has it. */
+    static void open(Activity a, String page) {
+        try {
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(page)));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(a, a.getString(R.string.error_no_browser, page), Toast.LENGTH_LONG).show();
+        }
+    }
+}

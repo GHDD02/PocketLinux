@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Stage 1 verification harness on Linux host (x86_64 or aarch64).
+# Builds pocketlinux + minimal isolated rootfs and runs all 7 RFC 7.1 checks.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BUILD="$ROOT/build/host"
+RFS="/tmp/plx-test-rootfs"
+
+cmake -S "$ROOT" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
+cmake --build "$BUILD"
+PLX="$BUILD/pocketlinux"
+
+echo "[stage1] building minimal isolated rootfs at $RFS"
+rm -rf "$RFS"
+mkdir -p "$RFS"/{bin,usr/bin,lib,lib64,tmp,dev/shm,proc,sys,etc,tests}
+
+copy_bin() {
+  local src="$1"
+  local dst="$RFS$2"
+  mkdir -p "$(dirname "$dst")"
+  cp -L "$src" "$dst"
+  ldd "$src" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i ~ /^\//) print $i}' | while read -r lib; do
+    if [[ -f "$lib" && ! -f "$RFS$lib" ]]; then
+      mkdir -p "$(dirname "$RFS$lib")"
+      cp -L "$lib" "$RFS$lib"
+    fi
+  done
+}
+
+# Copy basic utilities
+copy_bin /bin/sh /bin/sh
+copy_bin /bin/echo /bin/echo
+copy_bin /bin/true /bin/true
+copy_bin /bin/ls /bin/ls
+copy_bin /usr/bin/wc /usr/bin/wc
+copy_bin /usr/bin/id /usr/bin/id
+copy_bin /usr/bin/env /usr/bin/env
+copy_bin /bin/cat /bin/cat
+# Ensure /bin/env exists for #!/usr/bin/env scripts
+if [[ ! -f "$RFS/bin/env" ]]; then ln -sf /usr/bin/env "$RFS/bin/env"; fi
+
+# Populate test data + symlinks + nested shebang scripts
+echo "INSIDE_ROOTFS" > "$RFS/secret.txt"
+ln -sf /secret.txt "$RFS/tests/abs_link"
+ln -sf ../secret.txt "$RFS/tests/rel_link"
+
+cat > "$RFS/tests/inner.sh" << 'EOF'
+#!/bin/sh
+echo "SHEBANG_OK:$1"
+EOF
+chmod +x "$RFS/tests/inner.sh"
+
+cat > "$RFS/tests/outer.sh" << 'EOF'
+#!/tests/inner.sh
+EOF
+chmod +x "$RFS/tests/outer.sh"
+
+# Compile test binaries (dynamic, using guest glibc/ld-linux!)
+for name in test_paths test_fakeroot test_sysvshm test_guard test_bench test_spawn; do
+  gcc -O2 -Wall "$ROOT/tests/stage1/${name}.c" -o "$RFS/tests/${name}"
+  # Copy any extra runtime libraries needed by compiled test
+  ldd "$RFS/tests/${name}" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i ~ /^\//) print $i}' | while read -r lib; do
+    if [[ -f "$lib" && ! -f "$RFS$lib" ]]; then
+      mkdir -p "$(dirname "$RFS$lib")"
+      cp -L "$lib" "$RFS$lib"
+    fi
+  done
+done
+
+echo "=== [1/7] Basic execution (/bin/true, /bin/echo, /bin/sh) ==="
+"$PLX" --root "$RFS" -- /bin/true
+OUT=$("$PLX" --root "$RFS" -- /bin/echo hello_pocketlinux)
+echo "  echo -> $OUT"
+[[ "$OUT" == "hello_pocketlinux" ]]
+OUT=$("$PLX" --root "$RFS" -- /bin/sh -c 'ls / | wc -l')
+echo "  ls / | wc -l -> $OUT"
+[[ "$OUT" -ge 5 ]]
+
+echo "=== [2/7] fork + vfork + posix_spawn + execve + pipes + nested shebang ==="
+OUT=$("$PLX" --root "$RFS" -- /tests/inner.sh arg42)
+echo "  inner.sh -> $OUT"
+[[ "$OUT" == "SHEBANG_OK:arg42" ]]
+OUT=$("$PLX" --root "$RFS" -- /tests/outer.sh)
+echo "  outer.sh -> $OUT"
+[[ "$OUT" == "SHEBANG_OK:/tests/outer.sh" ]]
+PIPE_OUT=$("$PLX" --root "$RFS" -- /bin/sh -c '/bin/echo A && /bin/echo B | /usr/bin/wc -l')
+echo "  sh pipeline -> $(echo "$PIPE_OUT" | tr '\n' ' ')"
+[[ "$(echo "$PIPE_OUT" | sed -n '1p')" == "A" ]]
+[[ "$(echo "$PIPE_OUT" | sed -n '2p' | tr -d ' ')" == "1" ]]
+"$PLX" --root "$RFS" -- /tests/test_spawn
+
+echo "=== [3/7] /proc/self/exe, symlinks, .. escape guard ==="
+"$PLX" --root "$RFS" -- /tests/test_paths
+
+echo "=== [4/7] fakeroot + user.plx.stat xattr ==="
+ID_OUT=$("$PLX" --root "$RFS" -- /usr/bin/id)
+echo "  id -> $ID_OUT"
+echo "$ID_OUT" | grep -q "uid=0"
+"$PLX" --root "$RFS" -- /tests/test_fakeroot
+
+echo "=== [5/7] SysV SHM across fork ==="
+"$PLX" --root "$RFS" -- /tests/test_sysvshm
+
+echo "=== [6/7] SIGSYS & nested seccomp guard ==="
+"$PLX" --root "$RFS" -- /tests/test_guard
+
+echo "=== [7/7] Hot-path benchmark (100k getpid + read) ==="
+"$PLX" --root "$RFS" -- /tests/test_bench
+
+echo "[stage1] ALL 7 TESTS PASSED!"
