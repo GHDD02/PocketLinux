@@ -93,12 +93,8 @@ if(ANDROID)
   target_link_options(pntsound PRIVATE -static-libstdc++)
   target_link_libraries(pntsound PRIVATE aaudio log)
 else()
-  # Linux host build for Stage 1 & 2 verification (x86_64 or aarch64).
-  if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
-    target_link_options(pocketlinux PRIVATE -static -no-pie -nostdlib++ -Wl,-z,noexecstack -Wl,--image-base=0x1F00000000)
-  else()
-    # Ubuntu x86_64 libc.a uses small code model (R_X86_64_32); static-pie avoids collisions with 0x400000 ET_EXEC guests.
-    target_compile_options(pocketlinux PRIVATE -fPIE)
-    target_link_options(pocketlinux PRIVATE -static-pie -nostdlib++ -Wl,-z,noexecstack)
-  endif()
+  # Static PIE keeps the Linux runner away from ET_EXEC guest images on both
+  # architectures. GNU ld on Ubuntu ARM64 does not support LLD's --image-base.
+  target_compile_options(pocketlinux PRIVATE -fPIE)
+  target_link_options(pocketlinux PRIVATE -static-pie -nostdlib++ -Wl,-z,noexecstack)
 endif()
