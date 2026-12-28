@@ -302,7 +302,9 @@ final class Kernel {
     }
 
     /** Waits for a session that is ending by itself, then tidies up. */
-    synchronized void finish() {
+    synchronized void finish(SessionRun run) {
+        // Check under the process lock, before waiting for or stopping a host.
+        if (!run.active()) return;
         try {
             if (proc != null) proc.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         } catch (InterruptedException ignored) {

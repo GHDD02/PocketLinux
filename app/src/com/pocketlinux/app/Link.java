@@ -83,13 +83,14 @@ final class Link {
         default void onHandOver(String verb, String what) { }
 
         /** Debian was shut down, or is to start again. */
-        default void onEnded(boolean restart) { }
+        default void onEnded(SessionRun run, boolean restart) { }
 
         /** The session closed the connection without saying so. */
-        default void onLost() { }
+        default void onLost(SessionRun run) { }
     }
 
     private final String name;
+    private final SessionRun sessionRun;
     private final Listener listener;
     private final long window;  // the one it shows alone, 0: the desktop
     private int width, height;  // of the display, 0 while nobody sees it
@@ -105,7 +106,8 @@ final class Link {
     private int stride;
     private int[] row = new int[0];
 
-    Link(String name, long window, int width, int height, Listener listener) {
+    Link(String name, long window, int width, int height, Listener listener, SessionRun sessionRun) {
+        this.sessionRun = sessionRun;
         this.name = name;
         this.window = window;
         this.width = width;
@@ -139,6 +141,7 @@ final class Link {
     }
 
     void close() {
+        sessionRun.close();
         open = false;
         LocalSocket s = socket;
         try {
@@ -167,7 +170,7 @@ final class Link {
             }
             boolean lost = socket != null && open && !ended;
             socket = null;
-            if (lost) listener.onLost();
+            if (lost) listener.onLost(sessionRun);
             try {
                 s.close();
                 Thread.sleep(50);  // the host is still starting, or has just ended
@@ -299,7 +302,7 @@ final class Link {
             }
             case 'x':
                 ended = true;
-                listener.onEnded(numbers(line)[0] != 0);
+                listener.onEnded(sessionRun, numbers(line)[0] != 0);
                 break;
             case 'I':
                 listener.onImage(line);

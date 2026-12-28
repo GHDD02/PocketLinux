@@ -62,7 +62,7 @@ final class Session implements Link.Listener {
     final Kernel kernel;
     private final Context app;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private Link link, started;           // the running session, and the last one that was started
+    private Link link;
     private int shownWidth, shownHeight;  // of the desktop, 0 while nobody sees it
     private MainActivity desktop;
     private volatile Rect cursorClip;     // what the desktop was last told of it
@@ -104,12 +104,13 @@ final class Session implements Link.Listener {
         frontWindow = 0;
         shellThere = false;
         this.dpi = dpi;
-        kernel.start(width, height, dpi, () -> main.postDelayed(() -> {
-            // When it ends before there is a connection, nothing else tells.
-            if (link != null && link == started && !link.ended()) onLost();
-        }, 500));
+        SessionRun run = new SessionRun();
+        kernel.start(width, height, dpi, () -> main.postDelayed(run.guard(() -> {
+            // The process may exit before Link connects. Never apply this to its replacement.
+            if (link != null && !link.ended()) onLost(run);
+        }), 500));
         menuButton = 0;
-        started = link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this);
+        link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this, run);
         ++clipVersion;
         picture = null;
         shared = null;
@@ -451,24 +452,24 @@ final class Session implements Link.Listener {
     }
 
     @Override
-    public void onEnded(boolean restart) {
-        kernel.finish();
-        main.post(() -> {
-            if (link != null) link.close();
+    public void onEnded(SessionRun run, boolean restart) {
+        kernel.finish(run);
+        main.post(run.guard(() -> {
+            link.close();
             link = null;
             ended();
             if (desktop == null) return;
             if (restart) desktop.launch(null);
             else desktop.finishAndRemoveTask();
-        });
+        }));
     }
 
     @Override
-    public void onLost() {
+    public void onLost(SessionRun run) {
+        if (!run.active()) return;
         tell("lost");
         kernel.awaitExit();
-        main.post(() -> {
-            if (link == null) return;
+        main.post(run.guard(() -> {
             link.close();
             link = null;
             String why = kernel.why();
@@ -476,7 +477,7 @@ final class Session implements Link.Listener {
             ended();
             if (desktop != null) desktop.onLost(why);
             else Toast.makeText(app, app.getString(R.string.lost_title) + ". " + why, Toast.LENGTH_LONG).show();
-        });
+        }));
     }
 
     // ---- The clipboard ----
