@@ -292,7 +292,7 @@ struct KernelStat {
     int64_t k_mtime_nsec;
     int64_t k_ctime_sec;
     int64_t k_ctime_nsec;
-    int64_t __unused[3];
+    int64_t reserved[3];
 };
 static_assert(offsetof(KernelStat, st_mode) == 24);
 static_assert(offsetof(KernelStat, st_uid) == 28);

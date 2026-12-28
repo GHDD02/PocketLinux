@@ -12,12 +12,29 @@ ANDROID_JAR="$PLATFORM/android.jar"
 JAVAC="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
 
 OUT="$ROOT/build-apk"
-"$ROOT/scripts/build_native.sh"
+ID="${POCKETLINUX_APP_ID:-com.pocketlinux.app}"
+ABI=arm64-v8a
+NATIVE="$ROOT/build/android"
+BINS=(pocketlinux pocketlinux_host plxsetup)
+NDK="${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)}"
+if [[ "${1:-}" == --emulator ]]; then
+  [[ -z "${POCKETLINUX_RELEASE:-}" ]] || exit 2
+  ABI=x86_64
+  ID=com.pocketlinux.app.test
+  OUT="$ROOT/build/emulator-apk"
+  NATIVE="$ROOT/build/ndk-test"
+  cmake -S "$ROOT" -B "$NATIVE" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+    -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-29
+  cmake --build "$NATIVE" --target "${BINS[@]}"
+else
+  "$ROOT/scripts/build_native.sh"
+  BINS+=(pntsound pntvk pntgl)
+fi
 
 rm -rf "$OUT"
-mkdir -p "$OUT/res" "$OUT/classes" "$OUT/dex" "$OUT/apk/lib/arm64-v8a" "$OUT/apk/assets"
+mkdir -p "$OUT/res" "$OUT/classes" "$OUT/dex" "$OUT/apk/lib/$ABI" "$OUT/apk/assets"
 
-ID="${POCKETLINUX_APP_ID:-com.pocketlinux.app}"
 sed "s/com\.pocketlinux\.app\.files/$ID.files/" "$ROOT/app/AndroidManifest.xml" > "$OUT/AndroidManifest.xml"
 if [[ "$ID" == com.pocketlinux.app.test ]]; then
   sed -i.bak 's|android:label="@string/app_name"|android:label="PocketLinux Test"|' "$OUT/AndroidManifest.xml"
@@ -42,18 +59,13 @@ fi
 [[ ! -f "$PLATFORM/data/api-versions.xml" ]] ||
   "$ROOT/scripts/check_api.py" "$BT/dexdump" "$PLATFORM/data/api-versions.xml" "$OUT/dex/classes.dex"
 
-cp "$ROOT/build/android/pocketlinux" "$OUT/apk/lib/arm64-v8a/libpocketlinux.so"
-cp "$ROOT/build/android/pocketlinux_host" "$OUT/apk/lib/arm64-v8a/libpocketlinux_host.so"
-cp "$ROOT/build/android/plxsetup" "$OUT/apk/lib/arm64-v8a/libplxsetup.so"
-cp "$ROOT/build/android/pntsound" "$OUT/apk/lib/arm64-v8a/libpntsound.so"
-cp "$ROOT/build/android/pntvk" "$OUT/apk/lib/arm64-v8a/libpntvk.so"
-cp "$ROOT/build/android/pntgl" "$OUT/apk/lib/arm64-v8a/libpntgl.so"
-
-NDK="${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)}"
+for bin in "${BINS[@]}"; do
+  cp "$NATIVE/$bin" "$OUT/apk/lib/$ABI/lib$bin.so"
+done
 STRIP="$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip 2>/dev/null | head -1 || true)"
-[[ -n "$STRIP" ]] && "$STRIP" --strip-debug "$OUT"/apk/lib/arm64-v8a/*.so
+[[ -n "$STRIP" ]] && "$STRIP" --strip-debug "$OUT"/apk/lib/"$ABI"/*.so
 
-"$ROOT/scripts/check_elf_pages.py" "$OUT/apk/lib/arm64-v8a"
+if [[ "$ABI" == arm64-v8a ]]; then "$ROOT/scripts/check_elf_pages.py" "$OUT/apk/lib/$ABI"; fi
 
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
 (cd "$OUT/dex" && zip -q -X "$OUT/unsigned.apk" classes.dex)

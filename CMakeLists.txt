@@ -62,8 +62,13 @@ target_compile_options(plxsetup PRIVATE
 target_link_libraries(plxsetup PRIVATE z)
 
 if(ANDROID)
-  # Static binary mapped high at 0x1F00000000 so guest ELF images below it never collide.
-  target_link_options(pocketlinux PRIVATE -static -nostdlib++ -Wl,-z,noexecstack -Wl,--image-base=0x1F00000000)
+  # Keep the runtime clear of guest ET_EXEC images. The emulator's
+  # x86_64 Bionic uses signed 32-bit displacements to weak symbols.
+  set(PLX_IMAGE_BASE 0x1F00000000)
+  if(ANDROID_ABI STREQUAL "x86_64")
+    set(PLX_IMAGE_BASE 0x60000000)
+  endif()
+  target_link_options(pocketlinux PRIVATE -static -nostdlib++ -Wl,-z,noexecstack -Wl,--image-base=${PLX_IMAGE_BASE})
   target_link_options(pocketlinux_host PRIVATE -static-libstdc++)
   target_link_options(plxsetup PRIVATE -static-libstdc++)
 

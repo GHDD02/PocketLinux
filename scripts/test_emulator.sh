@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Run only on an isolated GitHub Actions machine with a fresh x86_64 AVD.
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_OS:-}" == Linux ]]
+cd "$(dirname "$0")/.."
+SDK="$ANDROID_HOME"
+export PATH="$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH"
+export ANDROID_SERIAL=emulator-5564
+export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+work="$RUNNER_TEMP/plx-emulator"
+mkdir -p "$ANDROID_AVD_HOME" "$work"
+id=com.pocketlinux.app.test
+image="system-images;android-36;google_apis;x86_64"
+export ANDROID_NDK_HOME="$SDK/ndk/29.0.14206865"
+sdkmanager "ndk;29.0.14206865" "platforms;android-36" "build-tools;35.0.0" "platform-tools" "emulator" "$image" > "$work/sdk.log"
+echo no | avdmanager create avd -n plx -k "$image" -d pixel_6
+adb start-server
+emulator -avd plx -port 5564 -no-window -no-audio -no-snapshot -no-boot-anim \
+  -gpu swiftshader_indirect -memory 3072 -cores 2 >"$work/avd.log" 2>&1 &
+emu=$!
+cleanup() {
+  result=$?
+  if [[ "$result" != 0 ]]; then
+    tail -25 "$work/avd.log"
+    timeout 10 adb shell run-as "$id" cat files/pocketlinux.log || true
+    timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/waybar.log || true
+    timeout 10 adb logcat -d -t 2000 | grep -Ei 'PocketLinux|avc: denied|fatal signal|AndroidRuntime|seccomp' | tail -50 || true
+  fi
+  kill "$emu" 2>/dev/null || true
+  docker rm -f plx-test-image >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+mkdir -p "$HOME/.android"
+export POCKETLINUX_KEYSTORE="$work/test.keystore"
+keytool -genkeypair -keystore "$POCKETLINUX_KEYSTORE" -alias emitter -keyalg RSA \
+  -storepass android -keypass android -validity 10 -dname "CN=Emulator Test"
+scripts/build_apk.sh --emulator
+
+# Use Debian's matching userspace and the desktop files from the same
+# PocketLinux image as the native ARM64 test. No host paths in the guest.
+docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive debian:trixie-slim \
+  sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends \
+    labwc waybar foot dbus-x11 dbus-daemon dbus-bin fonts-dejavu-core xkb-data xwayland \
+    adwaita-icon-theme wlr-randr && apt-get clean' > "$work/packages.log"
+curl -fsSL --retry 3 https://github.com/GHDD02/PocketLinux/releases/download/v0.4.0/debian13-arm64-labwc.tar.zst \
+  -o "$work/arm64.tar.zst"
+echo "2960dc06fdbc88f596c8c41a740d4af936c10f7764b6d07e1d86ae220eb1fea1  $work/arm64.tar.zst" | sha256sum -c
+mkdir -p "$work/config"
+tar --zstd -xf "$work/arm64.tar.zst" -C "$work/config" --wildcards \
+  '*usr/local/bin/pocketlinux-session' '*etc/xdg/labwc/*' '*etc/xdg/waybar/*'
+docker cp "$work/config/." plx-test-image:/
+docker export plx-test-image | zstd -1 -T2 -o "$work/root.tar.zst"
+
+timeout 120 adb wait-for-device
+timeout 150 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+adb shell getprop ro.build.version.release
+adb shell getenforce
+adb shell input keyevent 82
+adb install -g build/emulator-apk/PocketLinux.apk
+base="$(adb shell pm path "$id" | tr -d '\r' | sed -n 's/^package:\(.*\)\/base.apk$/\1/p')"
+[[ -n "$base" ]]
+lib="$base/lib/x86_64"
+adb shell run-as "$id" mkdir -p files
+adb shell -T "run-as $id $lib/libplxsetup.so --extract - --dest files/rootfs" < "$work/root.tar.zst" >"$work/extract.log"
+tail -3 "$work/extract.log"
+adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off
+for i in {1..35}; do
+  if adb shell run-as "$id" cat files/pocketlinux.log | grep -q 'the desktop is seen'; then break; fi
+  sleep 1
+done
+adb shell run-as "$id" cat files/pocketlinux.log
+adb shell run-as "$id" cat files/pocketlinux.log | grep 'the desktop is seen'
+sleep 1
+adb exec-out screencap -p > "$work/frame.png"
+/usr/bin/python3 - "$work/frame.png" <<'PY'
+from PIL import Image
+import sys
+frame = Image.open(sys.argv[1]).convert("RGB")
+colors = frame.getcolors(frame.width * frame.height)
+def count(rgb):
+    return sum(n for n, c in colors if max(abs(x-y) for x, y in zip(rgb, c)) <= 4)
+panel, menu = count((27,31,39)), count((35,134,54))
+print("Android screen", frame.size, "Waybar", panel, "menu", menu)
+assert panel > 1000 and menu > 100, "Waybar missing from Android surface"
+PY
+adb shell dumpsys activity services "$id" | grep 'isForeground=true'
+echo "ANDROID_DESKTOP_PASS"
