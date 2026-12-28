@@ -32,6 +32,8 @@ PACKAGES=(
   libpixman-1-0
   mesa-vulkan-drivers
   libgl1-mesa-dri
+  libvulkan1
+  vulkan-tools
   fonts-dejavu-core
   fonts-noto-core
   ca-certificates
@@ -79,6 +81,10 @@ export XDG_SESSION_TYPE=wayland
 export MOZ_ENABLE_WAYLAND=1
 export QT_QPA_PLATFORM=wayland
 export GDK_BACKEND=wayland,x11
+if [ "${POCKETLINUX_ZINK:-0}" = "1" ] && [ "${POCKETLINUX_GPU:-0}" = "1" ]; then
+  export MESA_LOADER_DRIVER_OVERRIDE=zink
+  export GALLIUM_DRIVER=zink
+fi
 mkdir -p "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
 exec dbus-run-session -- labwc
@@ -206,6 +212,25 @@ ctl.!default {
 }
 EOS' \
   --customize-hook='ALSA_SO="${PLX_ALSA_PLUGIN:-'"$ROOT"'/build-rootfs/libasound_module_pcm_pocket.so}"; if [ -f "$ALSA_SO" ]; then mkdir -p "$1/usr/lib/aarch64-linux-gnu/alsa-lib"; cp "$ALSA_SO" "$1/usr/lib/aarch64-linux-gnu/alsa-lib/libasound_module_pcm_pocket.so"; chmod 755 "$1/usr/lib/aarch64-linux-gnu/alsa-lib/libasound_module_pcm_pocket.so"; fi' \
+  --customize-hook='mkdir -p "$1/usr/share/vulkan/icd.d"; cat > "$1/usr/share/vulkan/icd.d/pocket_icd.aarch64.json" <<"EOS"
+{
+  "file_format_version": "1.0.0",
+  "ICD": {
+    "library_path": "/usr/lib/aarch64-linux-gnu/libvulkan_pocket.so",
+    "api_version": "1.3.0"
+  }
+}
+EOS
+chmod 644 "$1/usr/share/vulkan/icd.d/pocket_icd.aarch64.json"' \
+  --customize-hook='cat > "$1/usr/local/bin/plx-zink" <<"EOS"
+#!/bin/sh
+export MESA_LOADER_DRIVER_OVERRIDE=zink
+export GALLIUM_DRIVER=zink
+export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/pocket_icd.aarch64.json
+exec "$@"
+EOS
+chmod 755 "$1/usr/local/bin/plx-zink"' \
+  --customize-hook='VK_SO="${PLX_VK_ICD:-'"$ROOT"'/build-rootfs/libvulkan_pocket.so}"; if [ -f "$VK_SO" ]; then mkdir -p "$1/usr/lib/aarch64-linux-gnu"; cp "$VK_SO" "$1/usr/lib/aarch64-linux-gnu/libvulkan_pocket.so"; chmod 755 "$1/usr/lib/aarch64-linux-gnu/libvulkan_pocket.so"; fi' \
   "$SUITE" "$WORK/rootfs.tar" "$MIRROR"
 
 echo "[rootfs] compressing to $IMG..."

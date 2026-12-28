@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.4.0 — Stage 4 (Hardware Vulkan GPU Bridge + Mesa Zink)
+
+- Added multi-client `--listen <unix_sock_path>` mode (`SOCK_SEQPACKET` + per-client `SCM_RIGHTS` `memfd` ring) to `driver/vulkan/main.cpp` (`libpntvk.so`) and lowered its Android NDK target from API 33 to API 29 (`Android 10–16+`).
+- Implemented clean-room POSIX Linux Vulkan ICD (`linux-drivers/vulkan/icd_pocket.cpp`, `libvulkan_pocket.so`) reusing `driver/vulkan/icd_client.cpp`, with `vkGetInstanceProcAddr`, `vkEnumerateDeviceExtensionProperties`, `vkGetDeviceQueue`, `*Properties2`/`*Features2`/`*MemoryProperties2`/`*QueueFamilyProperties2`, and `vk_pntRunTriangleTest`.
+- Added `/usr/share/vulkan/icd.d/pocket_icd.aarch64.json`, `/usr/local/bin/plx-zink`, `libvulkan1`, `vulkan-tools`, and optional `POCKETLINUX_ZINK=1` session export in `scripts/make_debian_rootfs.sh`, with native ARM64 ICD compilation in `build-rootfs.yml`.
+- Wired `on_vulkan_wake` (`"vulkan"` on `/run/pocket/control.sock`), `--vulkan`, `--gpu`, and automatic CPU fallback (`pixman`/`llvmpipe`) into `display/main.cpp`, `display/link_server.{hpp,cpp}`, `Kernel.java`, `Gpu.java` (now probing `libpntvk.so --probe`), and `Setup.java`.
+- Added end-to-end Stage 4 host verification suite (`scripts/test_stage4.sh`, `tests/stage4/mock_vk_daemon.cpp`, `tests/stage4/test_vk_icd.c`) covering ICD calls, sequential multi-client connections, and `--gpu 0` CPU fallback, wired into `build-apk.yml`.
+
 ## v0.3.0 — Stage 3 (ALSA → AAudio Sound, Live DNS Sync, One-Tap Debian 13 Download)
 
 - Added zero-`libstdc++` ALSA external PCM `ioplug` module (`linux-drivers/alsa/pcm_pocket.cpp`, `libasound_module_pcm_pocket.so`) supporting `S16_LE` and `FLOAT_LE` stereo 48 kHz with 10 ms `timerfd` polling and futex-backed `drain()`.

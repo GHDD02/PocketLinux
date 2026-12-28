@@ -61,6 +61,10 @@ final class Kernel {
         return new File(ctx.getApplicationInfo().nativeLibraryDir, "libpntsound.so");
     }
 
+    File vulkanBinary() {
+        return new File(ctx.getApplicationInfo().nativeLibraryDir, "libpntvk.so");
+    }
+
     File root() {
         return new File(ctx.getFilesDir(), "rootfs");
     }
@@ -206,6 +210,7 @@ final class Kernel {
      */
     synchronized void start(int width, int height, int dpi, Runnable ended) throws IOException {
         stop();
+        Gpu.decide(ctx);
         nextLog();
         socket = "pocketlinux." + android.os.Process.myPid() + "." + System.nanoTime();
         List<String> cmd = new ArrayList<>();
@@ -218,6 +223,10 @@ final class Kernel {
         cmd.add(binary().getAbsolutePath());
         cmd.add("--sound");
         cmd.add(soundBinary().getAbsolutePath());
+        cmd.add("--vulkan");
+        cmd.add(vulkanBinary().getAbsolutePath());
+        cmd.add("--gpu");
+        cmd.add(Gpu.unfit() ? "0" : "1");
         driveD = Older.mayUseFiles(ctx);
         if (driveD) {
             cmd.add("--phone");
@@ -353,7 +362,8 @@ final class Kernel {
                 hostBinary().getAbsolutePath(),
                 binary().getAbsolutePath(),
                 setupBinary().getAbsolutePath(),
-                soundBinary().getAbsolutePath());
+                soundBinary().getAbsolutePath(),
+                vulkanBinary().getAbsolutePath());
         File[] procs = new File("/proc").listFiles();
         if (procs == null) return;
         int self = android.os.Process.myPid();

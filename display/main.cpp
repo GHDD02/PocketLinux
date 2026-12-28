@@ -91,11 +91,44 @@ pid_t spawn_sound_daemon(const std::string& sound_bin, int sound_fd, sound::Shar
     return pid;
 }
 
+pid_t spawn_vulkan_daemon(const std::string& vulkan_bin,
+                          const std::string& vk_sock,
+                          bool gpu_enabled,
+                          pid_t& cur_pid) {
+    if (!gpu_enabled || vulkan_bin.empty() || cur_pid > 0) return cur_pid;
+    if (access(vulkan_bin.c_str(), X_OK) != 0) return cur_pid;
+
+    pid_t pid = fork();
+    if (pid < 0) {
+        perror("[host] fork vulkan");
+        return cur_pid;
+    }
+    if (pid == 0) {
+        sigset_t empty;
+        sigemptyset(&empty);
+        sigprocmask(SIG_SETMASK, &empty, nullptr);
+        for (int fd = 3; fd < 1024; ++fd) close(fd);
+        char* argv[] = {
+            const_cast<char*>(vulkan_bin.c_str()),
+            const_cast<char*>("--listen"),
+            const_cast<char*>(vk_sock.c_str()),
+            nullptr,
+        };
+        execv(vulkan_bin.c_str(), argv);
+        perror("[host] execv vulkan");
+        _exit(127);
+    }
+    cur_pid = pid;
+    fprintf(stderr, "[host] spawned vulkan daemon pid=%d (%s)\n", static_cast<int>(pid), vulkan_bin.c_str());
+    return pid;
+}
+
 pid_t spawn_guest(const std::string& runtime,
                   const std::string& root,
                   const std::string& phone,
                   const std::string& log_path,
                   int dpi,
+                  bool gpu_enabled,
                   const std::vector<std::string>& guest_cmd) {
     pid_t pid = fork();
     if (pid < 0) {
@@ -119,6 +152,13 @@ pid_t spawn_guest(const std::string& runtime,
         setenv("WLR_RENDERER", "pixman", 1);
         setenv("WLR_NO_HARDWARE_CURSORS", "1", 1);
         setenv("POCKETLINUX_DPI", std::to_string(dpi).c_str(), 1);
+        if (gpu_enabled) {
+            setenv("POCKETLINUX_GPU", "1", 1);
+            setenv("POCKETLINUX_VK_SOCK", "/run/pocket/vk.sock", 1);
+            setenv("VK_ICD_FILENAMES", "/usr/share/vulkan/icd.d/pocket_icd.aarch64.json", 1);
+        } else {
+            setenv("POCKETLINUX_GPU", "0", 1);
+        }
 
         std::vector<std::string> args;
         args.push_back(runtime);
@@ -154,9 +194,9 @@ pid_t spawn_guest(const std::string& runtime,
 void usage() {
     fprintf(stderr,
             "Usage: pocketlinux-host --socket <name> --root <dir> --runtime <libpocketlinux.so>\n"
-            "                        [--sound <libpntsound.so>] [--phone <dir>] [--size WxH]\n"
-            "                        [--dpi N] [--dns ip,ip] [--log <file>]\n"
-            "                        [--guest-cmd <prog> [args...]]\n");
+            "                        [--sound <libpntsound.so>] [--vulkan <libpntvk.so>] [--gpu <0|1>]\n"
+            "                        [--phone <dir>] [--size WxH] [--dpi N] [--dns ip,ip]\n"
+            "                        [--log <file>] [--guest-cmd <prog> [args...]]\n");
 }
 
 }  // namespace
@@ -166,6 +206,8 @@ int main(int argc, char** argv) {
     std::string root;
     std::string runtime;
     std::string sound_bin;
+    std::string vulkan_bin;
+    int gpu_flag = -1;
     std::string phone;
     std::string dns;
     std::string log_path;
@@ -178,6 +220,8 @@ int main(int argc, char** argv) {
         else if (a == "--root" && i + 1 < argc) root = argv[++i];
         else if (a == "--runtime" && i + 1 < argc) runtime = argv[++i];
         else if (a == "--sound" && i + 1 < argc) sound_bin = argv[++i];
+        else if (a == "--vulkan" && i + 1 < argc) vulkan_bin = argv[++i];
+        else if (a == "--gpu" && i + 1 < argc) gpu_flag = atoi(argv[++i]) != 0 ? 1 : 0;
         else if (a == "--phone" && i + 1 < argc) phone = argv[++i];
         else if (a == "--dns" && i + 1 < argc) dns = argv[++i];
         else if (a == "--log" && i + 1 < argc) log_path = argv[++i];
@@ -205,6 +249,16 @@ int main(int argc, char** argv) {
     while (root.size() > 1 && root.back() == '/') root.pop_back();
     if (dpi <= 0) dpi = 160;
 
+    bool gpu_enabled = false;
+    if (gpu_flag == 1) {
+        gpu_enabled = true;
+    } else if (gpu_flag == 0) {
+        gpu_enabled = false;
+    } else if (!vulkan_bin.empty()) {
+        const char* env_gpu = getenv("POCKETLINUX_GPU");
+        gpu_enabled = !(env_gpu && strcmp(env_gpu, "0") == 0);
+    }
+
     // Prepare runtime directories and resolv.conf inside rootfs.
     mkdir_p(root + "/tmp", 01777);
     mkdir_p(root + "/run/user/0", 0700);
@@ -231,6 +285,9 @@ int main(int argc, char** argv) {
         }
     }
     pid_t sound_pid = -1;
+    pid_t vk_pid = -1;
+    std::string vk_sock_path = root + "/run/pocket/vk.sock";
+    unlink(vk_sock_path.c_str());
 
     // Block SIGCHLD/SIGTERM/SIGINT and wait via signalfd inside poll() loop.
     sigset_t mask;
@@ -262,7 +319,7 @@ int main(int argc, char** argv) {
     cb.on_focus = [&]() { wl.on_focus(); };
     cb.on_spawn = [&](const std::string& cmd) {
         if (!cmd.empty()) {
-            spawn_guest(runtime, root, phone, log_path, dpi, {"/bin/sh", "-c", cmd});
+            spawn_guest(runtime, root, phone, log_path, dpi, gpu_enabled, {"/bin/sh", "-c", cmd});
         }
     };
     cb.on_dns = [&](const std::string& dns_csv) {
@@ -271,6 +328,9 @@ int main(int argc, char** argv) {
     cb.on_sound_wake = [&](bool recording) {
         if (recording) link.send_recording();
         spawn_sound_daemon(sound_bin, sound_fd, sound_hdr, sound_pid);
+    };
+    cb.on_vulkan_wake = [&]() {
+        spawn_vulkan_daemon(vulkan_bin, vk_sock_path, gpu_enabled, vk_pid);
     };
 
     if (!link.start(sock_name, ctrl_sock, width, height, std::move(cb))) {
@@ -283,8 +343,18 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    pid_t guest_pid = spawn_guest(runtime, root, phone, log_path, dpi, guest_cmd);
+    if (gpu_enabled && !vulkan_bin.empty() && access(vulkan_bin.c_str(), X_OK) == 0) {
+        spawn_vulkan_daemon(vulkan_bin, vk_sock_path, gpu_enabled, vk_pid);
+    }
+
+    pid_t guest_pid = spawn_guest(runtime, root, phone, log_path, dpi, gpu_enabled, guest_cmd);
     if (guest_pid < 0) {
+        if (vk_pid > 0) {
+            kill(vk_pid, SIGTERM);
+            waitpid(vk_pid, nullptr, 0);
+            vk_pid = -1;
+        }
+        unlink(vk_sock_path.c_str());
         wl.stop();
         link.stop();
         close(sfd);
@@ -332,6 +402,8 @@ int main(int argc, char** argv) {
                         while ((wp = waitpid(-1, &st, WNOHANG)) > 0) {
                             if (wp == sound_pid) {
                                 sound_pid = -1;
+                            } else if (wp == vk_pid) {
+                                vk_pid = -1;
                             } else if (wp == guest_pid) {
                                 exit_code = WIFEXITED(st) ? WEXITSTATUS(st) : (128 + WTERMSIG(st));
                                 guest_pid = -1;
@@ -354,6 +426,13 @@ int main(int argc, char** argv) {
             }
         }
     }
+
+    if (vk_pid > 0) {
+        kill(vk_pid, SIGTERM);
+        waitpid(vk_pid, nullptr, 0);
+        vk_pid = -1;
+    }
+    unlink(vk_sock_path.c_str());
 
     if (sound_pid > 0) {
         kill(sound_pid, SIGTERM);

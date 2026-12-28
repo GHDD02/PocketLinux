@@ -257,6 +257,8 @@ void LinkServer::process_control_line(const std::string& line) {
         if (cb_.on_sound_wake) cb_.on_sound_wake(false);
     } else if (line == "sound record") {
         if (cb_.on_sound_wake) cb_.on_sound_wake(true);
+    } else if (line == "vulkan") {
+        if (cb_.on_vulkan_wake) cb_.on_vulkan_wake();
     }
 }
 

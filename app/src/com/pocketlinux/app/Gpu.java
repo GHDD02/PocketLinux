@@ -59,7 +59,7 @@ final class Gpu {
                 waiting = null;
                 for (Runnable r : all) r.run();
             });
-        }, "pocketnt-gpu").start();
+        }, "pocketlinux-gpu").start();
     }
 
     /** What an answer is good for. */
@@ -107,7 +107,7 @@ final class Gpu {
         StringBuilder said = new StringBuilder();
         Process p;
         try {
-            p = new ProcessBuilder(new File(ctx.getApplicationInfo().nativeLibraryDir, "libpntgpu.so").getAbsolutePath(), "--probe")
+            p = new ProcessBuilder(new File(ctx.getApplicationInfo().nativeLibraryDir, "libpntvk.so").getAbsolutePath(), "--probe")
                     .redirectErrorStream(true).start();
         } catch (IOException e) {
             return "no " + e.getMessage();
@@ -121,7 +121,7 @@ final class Gpu {
             } catch (IOException ignored) {
                 // it was ended
             }
-        }, "pocketnt-gpu-says");
+        }, "pocketlinux-gpu-says");
         reader.start();
         String end = null;
         try {

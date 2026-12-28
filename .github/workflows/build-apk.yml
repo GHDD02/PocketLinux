@@ -19,7 +19,7 @@ permissions:
 
 jobs:
   host-tests:
-    name: Host Tests (Stage 1 & 2)
+    name: Host Tests (Stages 1–4)
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -38,6 +38,9 @@ jobs:
 
       - name: Run Stage 3 tests
         run: ./scripts/test_stage3.sh
+
+      - name: Run Stage 4 tests
+        run: ./scripts/test_stage4.sh
 
   build-apk:
     name: Build Signed ARM64 APK

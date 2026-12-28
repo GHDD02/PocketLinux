@@ -8,17 +8,22 @@
 #include <linux/futex.h>
 #include <linux/memfd.h>
 #include <poll.h>
+#include <signal.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/un.h>
 #include <unistd.h>
 #include <vulkan/vulkan.h>
 
 #include <algorithm>
 #include <cerrno>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "../common/vk_protocol.hpp"
@@ -786,6 +791,215 @@ struct VulkanDaemon final : ControlHandler, Backend {
     }
 };
 
+volatile sig_atomic_t g_stop = 0;
+
+void handle_stop_signal(int) {
+    g_stop = 1;
+}
+
+struct ClientSession {
+    int ctl_fd = -1;
+    int ring_fd = -1;
+    void* map = nullptr;
+    size_t map_size = 0;
+    Header* header = nullptr;
+    RingView ring{};
+};
+
+void close_session(ClientSession& s) {
+    if (s.header) {
+        __atomic_store_n(&s.header->lost, 1u, __ATOMIC_RELEASE);
+        wake_all(&s.header->completed);
+    }
+    if (s.map && s.map != MAP_FAILED) {
+        munmap(s.map, s.map_size);
+    }
+    s.map = nullptr;
+    s.header = nullptr;
+    s.ring = {};
+    if (s.ring_fd >= 0) {
+        ::close(s.ring_fd);
+        s.ring_fd = -1;
+    }
+    if (s.ctl_fd >= 0) {
+        ::close(s.ctl_fd);
+        s.ctl_fd = -1;
+    }
+}
+
+bool send_ring_handshake(int ctl_fd, int ring_fd) {
+    u32 magic = kEscapeMagic;
+    iovec iov{&magic, sizeof(magic)};
+    alignas(struct cmsghdr) char ctrl[CMSG_SPACE(sizeof(int))] = {};
+    msghdr msg{};
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = ctrl;
+    msg.msg_controllen = sizeof(ctrl);
+    cmsghdr* cm = CMSG_FIRSTHDR(&msg);
+    cm->cmsg_level = SOL_SOCKET;
+    cm->cmsg_type = SCM_RIGHTS;
+    cm->cmsg_len = CMSG_LEN(sizeof(int));
+    std::memcpy(CMSG_DATA(cm), &ring_fd, sizeof(ring_fd));
+    return sendmsg(ctl_fd, &msg, MSG_NOSIGNAL) == static_cast<ssize_t>(sizeof(magic));
+}
+
+int bind_listen_seqpacket(const std::string& sock_path) {
+    ::unlink(sock_path.c_str());
+    int fd = ::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (fd < 0) return -1;
+
+    sockaddr_un addr{};
+    addr.sun_family = AF_UNIX;
+    if (sock_path.size() < sizeof(addr.sun_path)) {
+        std::memcpy(addr.sun_path, sock_path.c_str(), sock_path.size() + 1);
+        const socklen_t len = static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + sock_path.size() + 1);
+        if (::bind(fd, reinterpret_cast<sockaddr*>(&addr), len) != 0) {
+            ::close(fd);
+            return -1;
+        }
+    } else {
+        const size_t slash = sock_path.rfind('/');
+        if (slash == std::string::npos || slash + 1 >= sock_path.size()) {
+            ::close(fd);
+            return -1;
+        }
+        const std::string parent = (slash == 0) ? "/" : sock_path.substr(0, slash);
+        const std::string base = sock_path.substr(slash + 1);
+        int dfd = ::open(parent.c_str(), O_PATH | O_CLOEXEC);
+        if (dfd < 0) {
+            ::close(fd);
+            return -1;
+        }
+        const int n = std::snprintf(addr.sun_path, sizeof(addr.sun_path), "/proc/self/fd/%d/%s", dfd, base.c_str());
+        if (n <= 0 || static_cast<size_t>(n) >= sizeof(addr.sun_path) ||
+            ::bind(fd, reinterpret_cast<sockaddr*>(&addr), static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + n + 1)) != 0) {
+            ::close(dfd);
+            ::close(fd);
+            return -1;
+        }
+        ::close(dfd);
+    }
+
+    ::chmod(sock_path.c_str(), 0666);
+    if (::listen(fd, 16) != 0) {
+        ::close(fd);
+        ::unlink(sock_path.c_str());
+        return -1;
+    }
+    return fd;
+}
+
+int run_listen_server(const std::string& sock_path) {
+    struct sigaction sa{};
+    sa.sa_handler = handle_stop_signal;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGTERM, &sa, nullptr);
+    sigaction(SIGINT, &sa, nullptr);
+    std::signal(SIGPIPE, SIG_IGN);
+
+    VulkanDaemon daemon;
+    if (!daemon.init(false)) {
+        std::fprintf(stderr, "[pntvk] failed to initialize Vulkan device\n");
+        return 1;
+    }
+
+    int listen_fd = bind_listen_seqpacket(sock_path);
+    if (listen_fd < 0) {
+        std::fprintf(stderr, "[pntvk] bind/listen failed on %s: %s\n", sock_path.c_str(), std::strerror(errno));
+        return 1;
+    }
+
+    const size_t map_size = static_cast<size_t>(kHeaderBytes) + kRingSize;
+    std::vector<ClientSession> sessions;
+    std::vector<pollfd> pfds;
+
+    while (!g_stop) {
+        bool did_work = false;
+
+        // Accept any pending client connections.
+        for (;;) {
+            int cfd = ::accept4(listen_fd, nullptr, nullptr, SOCK_CLOEXEC);
+            if (cfd < 0) {
+                if (errno == EINTR) continue;
+                break;
+            }
+            did_work = true;
+            int rfd = static_cast<int>(syscall(SYS_memfd_create, "pntvk-ring", MFD_CLOEXEC));
+            if (rfd < 0 || ftruncate(rfd, static_cast<off_t>(map_size)) != 0) {
+                if (rfd >= 0) ::close(rfd);
+                ::close(cfd);
+                continue;
+            }
+            void* map = mmap(nullptr, map_size, PROT_READ | PROT_WRITE, MAP_SHARED, rfd, 0);
+            if (map == MAP_FAILED) {
+                ::close(rfd);
+                ::close(cfd);
+                continue;
+            }
+            auto* hdr = reinterpret_cast<Header*>(map);
+            std::memset(hdr, 0, kHeaderBytes);
+            hdr->version = kProtocolVersion;
+            hdr->api_version = daemon.api_version;
+            hdr->max_physical_devices = static_cast<u32>(daemon.physical_handles.size());
+            __atomic_store_n(&hdr->ready, 1u, __ATOMIC_RELEASE);
+            wake_all(&hdr->ready);
+
+            if (!send_ring_handshake(cfd, rfd)) {
+                munmap(map, map_size);
+                ::close(rfd);
+                ::close(cfd);
+                continue;
+            }
+
+            ClientSession s{};
+            s.ctl_fd = cfd;
+            s.ring_fd = rfd;
+            s.map = map;
+            s.map_size = map_size;
+            s.header = hdr;
+            s.ring = RingView{reinterpret_cast<u8*>(map) + kHeaderBytes, kRingSize, &hdr->head, &hdr->tail};
+            sessions.push_back(s);
+        }
+
+        // Service existing clients.
+        for (size_t i = 0; i < sessions.size();) {
+            ClientSession& s = sessions[i];
+            daemon.header = s.header;
+            const int cr = serve_control_once(s.ctl_fd, daemon);
+            if (cr > 0) did_work = true;
+            bool dead = (cr < 0);
+            if (!dead) {
+                const DispatchStatus rs = serve_ring_once(*s.header, s.ring, daemon, 64);
+                if (rs == DispatchStatus::Ok) did_work = true;
+                if (rs == DispatchStatus::Malformed || rs == DispatchStatus::HandlerError) dead = true;
+            }
+            if (dead) {
+                close_session(s);
+                sessions.erase(sessions.begin() + static_cast<ptrdiff_t>(i));
+            } else {
+                ++i;
+            }
+        }
+        daemon.header = nullptr;
+
+        if (!did_work && !g_stop) {
+            pfds.clear();
+            pfds.push_back({listen_fd, POLLIN, 0});
+            for (const auto& s : sessions) {
+                pfds.push_back({s.ctl_fd, POLLIN, 0});
+            }
+            (void)::poll(pfds.data(), static_cast<nfds_t>(pfds.size()), sessions.empty() ? 50 : 2);
+        }
+    }
+
+    for (auto& s : sessions) close_session(s);
+    sessions.clear();
+    ::close(listen_fd);
+    ::unlink(sock_path.c_str());
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -798,6 +1012,9 @@ int main(int argc, char** argv) {
         if (!daemon.init(false) || daemon.physical_handles.empty()) return 1;
         auto first = daemon.physicals.get(daemon.physical_handles[0]);
         return first && run_triangle_test(first->device) ? 0 : 1;
+    }
+    if (argc > 2 && std::strcmp(argv[1], "--listen") == 0) {
+        return run_listen_server(argv[2]);
     }
 
     constexpr int kCtlFd = 0;

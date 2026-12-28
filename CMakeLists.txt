@@ -73,11 +73,11 @@ if(ANDROID)
     driver/vulkan/icd_client.cpp)
   target_compile_options(pntvk_bridge PRIVATE -Wall -Wextra -Wno-unused-parameter -fno-rtti)
 
-  # Standalone Vulkan ICD daemon (Android 13 / Vulkan 1.3+).
+  # Standalone Vulkan ICD daemon (Android 10+ / API 29+).
   add_executable(pntvk driver/vulkan/main.cpp driver/vulkan/triangle.cpp)
-  target_compile_options(pntvk PRIVATE --target=aarch64-linux-android33
+  target_compile_options(pntvk PRIVATE --target=aarch64-linux-android29
     -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -fno-rtti)
-  target_link_options(pntvk PRIVATE --target=aarch64-linux-android33 -static-libstdc++)
+  target_link_options(pntvk PRIVATE --target=aarch64-linux-android29 -static-libstdc++)
   target_link_libraries(pntvk PRIVATE pntvk_bridge vulkan)
 
   # Standalone OpenGL ES 3.x probe daemon (Android 10 / API 29+).

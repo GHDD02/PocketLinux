@@ -80,7 +80,7 @@ final class Setup {
         box.addView(title);
 
         TextView sub = new TextView(activity);
-        sub.setText("Debian 13 (Trixie) ARM64 · Labwc (Wayland) + Waybar + ALSA/AAudio");
+        sub.setText("Debian 13 (Trixie) ARM64 · Labwc + ALSA/AAudio + Vulkan/Zink");
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         sub.setTextColor(activity.getColor(R.color.faint));
         sub.setPadding(0, dp(4), 0, dp(20));
@@ -163,6 +163,7 @@ final class Setup {
         box.addView(buttons);
 
         refresh();
+        Gpu.ask(activity, this::refresh);
 
         root = new ScrollView(activity);
         root.setBackgroundColor(activity.getColor(R.color.back));
@@ -175,16 +176,21 @@ final class Setup {
         File host = kernel.hostBinary();
         File setupBin = kernel.setupBinary();
         File soundBin = kernel.soundBinary();
+        File vulkanBin = kernel.vulkanBinary();
         File tar = kernel.importTar();
         String abi = Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "?";
+        String gpuInfo = Gpu.fits() ? Gpu.name() + " (Vulkan)"
+                : (Gpu.unfit() ? "CPU fallback (pixman/llvmpipe)" : "probing...");
         StringBuilder sb = new StringBuilder();
-        sb.append("Stage:   3 (Wayland/Labwc + ALSA/AAudio + Online Rootfs)\n");
+        sb.append("Stage:   4 (Wayland/Labwc + ALSA/AAudio + Vulkan/Zink)\n");
         sb.append("Android: ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
         sb.append("ABI:     ").append(abi).append(", page size: ").append(pageKb).append(" KB\n");
         sb.append("Runtime: ").append(bin.exists() ? "[OK] " : "[MISSING] ").append(bin.getName()).append('\n');
         sb.append("Host:    ").append(host.exists() ? "[OK] " : "[MISSING] ").append(host.getName()).append('\n');
         sb.append("Setup:   ").append(setupBin.exists() ? "[OK] " : "[MISSING] ").append(setupBin.getName()).append('\n');
         sb.append("Audio:   ").append(soundBin.exists() ? "[OK] " : "[MISSING] ").append(soundBin.getName()).append('\n');
+        sb.append("Vulkan:  ").append(vulkanBin.exists() ? "[OK] " : "[MISSING] ").append(vulkanBin.getName()).append('\n');
+        sb.append("GPU:     ").append(gpuInfo).append('\n');
         sb.append("Rootfs:  ").append(kernel.installed() ? "[INSTALLED] " : "[EMPTY] ").append(kernel.root().getAbsolutePath()).append('\n');
         sb.append("Import:  ").append(tar.isFile() ? "[FOUND] " : "[none] ").append(tar.getAbsolutePath()).append('\n');
         sb.append("\nOr push rootfs archive via ADB:\n");
