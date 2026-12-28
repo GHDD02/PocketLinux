@@ -93,9 +93,12 @@ def run(build, root, android_runtime=None, terminal=False):
                         os.close(fds.pop(0))
                 if terminal:
                     if shell and not sent and fb is not None and fb[:].count(b"\x73\x5c\x17") > 4096:
-                        link.sendall(b"t touch /tmp/terminal-check\nk 13 1\nk 13 0\n")
+                        # Foot can paint its first background before Bash has
+                        # configured the PTY and started accepting input.
+                        time.sleep(0.35)
+                        link.sendall(b"t echo ready > /tmp/terminal-check\nk 13 1\nk 13 0\n")
                         sent = True
-                    if sent and marker.exists():
+                    if sent and marker.exists() and marker.read_text() == "ready\n":
                         print("TERMINAL_PASS Bash path input", flush=True)
                         return
                     continue

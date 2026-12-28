@@ -173,7 +173,9 @@ inline void rt_write_str(int fd, const char* s) {
     if (fd >= 0 && s) rt_write_all(fd, s, rt_strlen(s));
 }
 
-inline void rt_log_line(int fd, const char* prefix, const char* a = nullptr, const char* b = nullptr, const char* c = nullptr) {
+// Keep this local to its translation unit. The loader can run after guest TLS
+// was unmapped, while startup code is compiled with Bionic stack protection.
+static inline void rt_log_line(int fd, const char* prefix, const char* a = nullptr, const char* b = nullptr, const char* c = nullptr) {
     if (fd < 0) return;
     char buf[512];
     buf[0] = '\0';
