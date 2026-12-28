@@ -2,10 +2,20 @@
 # Use a trusted Debian 13 image for the host CPU. Never modify an installed rootfs.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-if [[ $# -lt 2 || $# -gt 3 || ! "$2" =~ ^[0-9a-f]{64}$ || ( $# == 3 && "$3" != --online ) ]]; then
-  echo "Usage: $0 ROOTFS_ARCHIVE SHA256 [--online]" >&2
+usage() {
+  echo "Usage: $0 ROOTFS_ARCHIVE SHA256 [--online] [--desktop]" >&2
   exit 2
-fi
+}
+[[ $# -ge 2 && "$2" =~ ^[0-9a-f]{64}$ ]] || usage
+online=false
+desktop=false
+for option in "${@:3}"; do
+  case "$option" in
+    --online) online=true ;;
+    --desktop) desktop=true ;;
+    *) usage ;;
+  esac
+done
 printf '%s  %s\n' "$2" "$1" | sha256sum --check
 BUILD="$ROOT/build/host"
 cmake -S "$ROOT" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
@@ -104,7 +114,7 @@ GUEST
 
 # Only this opt-in test needs a mirror. Supply DNS to the disposable guest and
 # a CA bundle if the minimal image lacks one. Do not copy the host environment.
-if [[ "${3:-}" == --online ]]; then
+if "$online"; then
   cp --remove-destination /etc/resolv.conf "$RFS/etc/resolv.conf"
   if [[ ! -s "$RFS/etc/ssl/certs/ca-certificates.crt" ]]; then
     mkdir -p "$RFS/etc/ssl/certs"
@@ -133,4 +143,10 @@ test ! -e /usr/bin/hello
 apt_mirror check
 echo DEBIAN13_MIRROR_PASS
 MIRROR
+fi
+
+if "$desktop"; then
+  test -x "$RFS/usr/local/bin/pocketlinux-session"
+  cmake --build "$BUILD" --target pocketlinux_host
+  python3 -B "$ROOT/tests/stage2/test_desktop.py" "$BUILD" "$RFS"
 fi
