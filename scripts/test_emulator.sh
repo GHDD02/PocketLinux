@@ -57,6 +57,8 @@ timeout 150 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\
 adb shell getprop ro.build.version.release
 adb shell getenforce
 adb shell input keyevent 82
+# A fresh AVD may dim the entire surface behind the immersive-mode tutorial.
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -g build/emulator-apk/PocketLinux.apk
 base="$(adb shell pm path "$id" | tr -d '\r' | sed -n 's/^package:\(.*\)\/base.apk$/\1/p')"
 [[ -n "$base" ]]
@@ -75,7 +77,31 @@ for i in {1..35}; do
   sleep 1
 done
 adb shell run-as "$id" cat files/pocketlinux.log
-sleep 1
+# Wait for the first-run dialogs. Dismiss only the known system tutorial
+# and the Vulkan notice for this CPU-only build. Keep the pixel checks strict.
+sleep 4
+for i in 1 2; do
+  timeout 12 adb shell uiautomator dump /sdcard/window.xml >/dev/null || break
+  adb exec-out cat /sdcard/window.xml > "$work/window.xml"
+  position="$(python3 - "$work/window.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+nodes = list(ET.parse(sys.argv[1]).iter('node'))
+texts = {n.get('text', '').lower() for n in nodes}
+for title, label in [('viewing full screen', 'got it'), ('vulkan is unavailable', 'continue')]:
+    if title not in texts:
+        continue
+    for node in nodes:
+        if node.get('text', '').lower() == label:
+            x, y, right, bottom = map(int, re.findall(r'\d+', node.get('bounds')))
+            print((x + right) // 2, (y + bottom) // 2)
+            sys.exit(0)
+PY
+  )"
+  [[ -n "$position" ]] || break
+  read -r x y <<<"$position"
+  adb shell input tap "$x" "$y"
+  sleep 1
+done
 adb exec-out screencap -p > "$work/frame.png"
 adb shell run-as "$id" cat files/pocketlinux.log | grep 'the desktop is seen'
 /usr/bin/python3 - "$work/frame.png" <<'PY'
