@@ -10,13 +10,11 @@ import android.content.pm.ActivityInfo;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.SpannableString;
 import android.text.style.RelativeSizeSpan;
@@ -42,7 +40,6 @@ import java.util.List;
 public final class MainActivity extends PanelActivity {
     private Setup setup;
     private volatile StartView start;  // over everything while the app starts
-    private long firstFrame;
     private volatile boolean seen;       // the desktop, since the session was started
 
     @Override
@@ -103,22 +100,7 @@ public final class MainActivity extends PanelActivity {
         }, 5000);
     }
 
-    /** The desktop can be seen once something is on it; a black one counts after a while. */
-    @Override
-    public void onFrame(Bitmap frame) {
-        super.onFrame(frame);
-        if (seen || session.hasShell()) return;
-        long now = SystemClock.uptimeMillis();
-        if (firstFrame == 0) firstFrame = now;
-        boolean seen = now - firstFrame > 3000;
-        synchronized (frame) {
-            for (int i = 1; i < 8 && !seen; i++)
-                seen = (frame.getPixel(frame.getWidth() * i / 8, frame.getHeight() / 2) & 0xFFFFFF) != 0;
-        }
-        if (seen) seen();
-    }
-
-    /** With a shell, the desktop is there when its taskbar is. */
+    /** Link received both host readiness and actual desktop content. */
     @Override
     public void onShell() {
         if (!seen) seen();
@@ -316,7 +298,6 @@ public final class MainActivity extends PanelActivity {
             onSize();
             if (!session.running()) {
                 seen = false;
-                firstFrame = 0;
                 main.removeCallbacks(tooLong);
                 main.postDelayed(tooLong, PATIENCE);
             } else if (!seen && session.kernel.desktopSeen()) {

@@ -62,7 +62,7 @@ final class Session implements Link.Listener {
     final Kernel kernel;
     private final Context app;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private Link link;
+    private volatile Link link;
     private int shownWidth, shownHeight;  // of the desktop, 0 while nobody sees it
     private MainActivity desktop;
     private volatile Rect cursorClip;     // what the desktop was last told of it
@@ -111,6 +111,7 @@ final class Session implements Link.Listener {
         }), 500));
         menuButton = 0;
         link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this, run);
+        link.connect();
         ++clipVersion;
         picture = null;
         shared = null;
@@ -359,12 +360,14 @@ final class Session implements Link.Listener {
     @Override
     public void onShell() {
         tell("shell");
+        Link source = link;
         main.post(() -> {
+            if (source == null || source != link) return;
             shellThere = true;
+            kernel.hasDesktop();
             tellLook();
+            if (desktop != null) desktop.onShell();
         });
-        MainActivity d = desktop;
-        if (d != null) d.onShell();
     }
 
     // ---- The screen ----

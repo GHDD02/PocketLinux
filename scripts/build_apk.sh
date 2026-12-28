@@ -31,6 +31,12 @@ fi
 
 "$JAVAC" --release 17 -nowarn -classpath "$ANDROID_JAR" -d "$OUT/classes" \
   $(find "$ROOT/app/src" "$OUT/gen" -name '*.java')
+# Run the real Android-side parser on the JVM before packaging. The test
+# never opens an Android socket and its classes stay outside classes.dex.
+"$JAVAC" --release 17 -classpath "$ANDROID_JAR:$OUT/classes" -d "$OUT/tests" \
+  "$ROOT/tests/android/LinkTest.java"
+"${JAVA_HOME:+$JAVA_HOME/bin/}java" -ea -cp "$OUT/tests:$OUT/classes:$ANDROID_JAR" com.pocketlinux.app.LinkTest
+
 "$BT/d8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$OUT/dex" \
   $(find "$OUT/classes" -name '*.class')
 [[ ! -f "$PLATFORM/data/api-versions.xml" ]] ||

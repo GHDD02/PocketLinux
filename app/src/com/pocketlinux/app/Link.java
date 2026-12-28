@@ -24,7 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The app's end of the session host's socket (kernel/src/win32k/host.cpp describes the
+ * The app's end of the session host's socket (display/link_server.cpp implements the
  * protocol): the frame is shared memory the host composes into, told apart by dirty
  * rectangles; input, clipboard text and programs to start go back as lines.
  */
@@ -113,6 +113,9 @@ final class Link {
         this.width = width;
         this.height = height;
         this.listener = listener;
+    }
+
+    void connect() {
         new Thread(this::run, "pocketlinux-link").start();
     }
 
@@ -231,10 +234,20 @@ final class Link {
         frame = b;
     }
 
-    private void take(String line) {
-        if (line.equals("e")) listener.onWindowGone();
-        if (line.equals("m")) listener.onWindowMinimized();
-        if (line.length() < 2) return;
+    void take(String line) {
+        if (!open || line.isEmpty()) return;
+        if (line.length() == 1) {
+            switch (line.charAt(0)) {
+                case 'e': listener.onWindowGone(); break;
+                case 'm': listener.onWindowMinimized(); break;
+                case 'a': listener.onRecording(); break;
+                case 'h':
+                    hostReady = true;
+                    notifyReady();
+                    break;
+            }
+            return;
+        }
         switch (line.charAt(0)) {
             case 'd': {
                 int[] v = numbers(line);
@@ -286,14 +299,8 @@ final class Link {
                 listener.onIcon(Long.parseLong(f[1]), Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888));
                 break;
             }
-            case 'a':
-                listener.onRecording();
-                break;
             case 'y':
                 listener.onStayAwake(numbers(line)[0] != 0);
-                break;
-            case 'h':
-                listener.onShell();
                 break;
             case 's': {
                 int space = line.indexOf(' ', 2);
@@ -314,6 +321,31 @@ final class Link {
         }
     }
 
+    private boolean hostReady, ready;
+    private int firstColor = -1;
+    private boolean content;
+
+    // Labwc may commit a solid background before Waybar draws at the bottom.
+    // Look at all dirty regions, including ones outside the middle of the screen.
+    void checkContent(int[] pixels, int count) {
+        if (content || !open || count == 0) return;
+        if (firstColor == -1) firstColor = pixels[0] & 0xFFFFFF;
+        for (int i = 0; i < count; ++i) {
+            if ((pixels[i] & 0xFFFFFF) != firstColor) {
+                content = true;
+                notifyReady();
+                return;
+            }
+        }
+    }
+
+    private void notifyReady() {
+        if (!ready && hostReady && content && sessionRun.active()) {
+            ready = true;
+            listener.onShell();
+        }
+    }
+
     /** Copies a part of the shared frame into the bitmap. The view draws under the same lock. */
     private void copy(int x, int y, int w, int h) {
         if (shared == null || frame == null || w <= 0 || h <= 0) return;
@@ -329,6 +361,7 @@ final class Link {
             frame.setPixels(row, 0, w, x, y, w, h);
         }
         listener.onFrame(frame);
+        checkContent(row, needed);
     }
 
     void pointer(int x, int y, int buttons) {
