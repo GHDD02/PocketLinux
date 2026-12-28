@@ -20,10 +20,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install mmdebstrap and zstd
+      - name: Install mmdebstrap, zstd, and Debian archive keyring
         run: |
           sudo apt-get update
-          sudo apt-get install -y mmdebstrap zstd
+          sudo apt-get install -y mmdebstrap zstd debian-archive-keyring
 
       - name: Build Debian 13 (Trixie) ARM64 rootfs
         run: |
