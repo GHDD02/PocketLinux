@@ -19,7 +19,8 @@ def run(build, root, runtime, output, profile=Path("xfce")):
     tmp = root / 'tmp'
     adapter = root / 'run/pocket' / profile
     ready = tmp / (profile.name + '-ready')
-    shutil.copyfile(here / 'browser.html', tmp / 'browser.html')
+    if not plasma:
+        shutil.copyfile(here / 'browser.html', tmp / 'browser.html')
     shutil.copyfile(here.parent / profile / 'probe', tmp / 'probe')
     if plasma:
         (tmp / 'test-dock').touch()
@@ -88,11 +89,16 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                     continue
                 if plasma and app == 'files':
                     # Use the real first launcher in the floating, eight-icon dock.
-                    link.sendall(b'm 368 505 0\nm 368 505 1\nm 368 505 0\n')
+                    link.sendall(b'm 368 505 0\nm 368 505 1\nm 368 505 0\nm 945 210 0\n')
                 (tmp / ('show-' + app)).touch()
-                pump(10 if app in ('web', 'office') else 5)
+                if app == 'firefox' and plasma:
+                    sys.path.insert(0, str(here.parent / 'plasma'))
+                    from live_browser import exercise
+                    exercise(2828, pump, capture)
+                else:
+                    pump(10 if app in ('web', 'office') else 5)
                 current = capture(app)
-                if app == 'firefox':
+                if app == 'firefox' and not plasma:
                     for _ in range(25):
                         if rendered(current):
                             break

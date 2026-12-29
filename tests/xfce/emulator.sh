@@ -15,6 +15,12 @@ echo "${profile^^}"_AUTOSTART_PASS
 for app in files term web firefox office; do
     if [[ "$app" == web && "$profile" == plasma ]]; then continue; fi
     guest touch "files/rootfs/tmp/show-$app"
+    if [[ "$app" == firefox && "$profile" == plasma ]]; then
+        port=$(adb forward tcp:0 tcp:2828)
+        timeout 360 /usr/bin/python3 -B tests/plasma/live_browser.py "$work" "$port"
+        adb forward --remove "tcp:$port"
+        continue
+    fi
     if [[ "$app" == firefox ]]; then
         for i in {1..20}; do
             sleep 2
@@ -28,6 +34,11 @@ for app in files term web firefox office; do
     if [[ "$app" == web || "$app" == office ]]; then sleep 22; else sleep 6; fi
     adb exec-out screencap -p > "$work/$app.png"
 done
+if [[ "$profile" == plasma ]]; then
+    guest cat files/pocketlinux.log > "$work/plasma.log"
+    if grep -Ei 'couldn.t create worker|ConnectionServer::listenForRemote failed|Can not create a socket for launching a KIO worker' "$work/plasma.log"; then exit 1; fi
+    echo PLASMA_KIO_PASS
+fi
 guest cat files/rootfs/tmp/probe.log | tail -40
 guest cat files/rootfs/tmp/office.log | tail -20 || true
 guest ls files/rootfs/tmp/term-ready
@@ -67,7 +78,7 @@ for attempt in {2..20}; do
     done
     guest mv files/pocketlinux.log files/pocketlinux.prev
     adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off >/dev/null
-    for i in {1..40}; do
+    for i in {1..85}; do
         if guest cat files/pocketlinux.log 2>/dev/null | grep -q 'the desktop is seen'; then break; fi
         sleep 1
     done

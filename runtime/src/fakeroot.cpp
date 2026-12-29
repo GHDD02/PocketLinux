@@ -241,6 +241,12 @@ long fakeroot_open(const char* host, int flags, uint32_t requested) {
     uint32_t mode = creation_mode(requested);
     uint32_t physical = safe_host_mode(S_IFREG, mode);
     bool temporary = (flags & O_TMPFILE) == O_TMPFILE;
+#ifdef __ANDROID__
+    // App storage permits anonymous opens but forbids linking the inode to
+    // a name. Let Qt use its named temporary file + rename fallback. O_EXCL
+    // explicitly requests a file that cannot be linked, so keep that case.
+    if (temporary && !(flags & O_EXCL)) return -EOPNOTSUPP;
+#endif
     // A successful O_CREAT alone does not say whether we created the inode.
     // Never change metadata when reopening an existing file, even with O_TRUNC.
     int first = temporary ? flags : (flags | O_EXCL);

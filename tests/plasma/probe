@@ -10,8 +10,10 @@ grep -q 'top:' /tmp/layout && grep -q 'bottom:' /tmp/layout || exit 1
 echo "Menu: $XDG_MENU_PREFIX"
 test -s "/etc/xdg/menus/${XDG_MENU_PREFIX}applications.menu"
 for app in org.kde.dolphin firefox-esr org.kde.konsole org.kde.kate libreoffice-writer org.kde.gwenview org.kde.okular systemsettings; do
-    test -s "/usr/share/applications/$app.desktop" || echo "Missing desktop entry $app"
+    test -s "/usr/share/applications/$app.desktop" || { echo "Missing desktop entry $app"; exit 1; }
 done
+grep -q 'applications:firefox-esr.desktop' "$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc" ||
+    { sleep 5; grep -q 'applications:firefox-esr.desktop' "$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"; }
 touch /tmp/plasma-ready
 while [ ! -f /tmp/show-files ]; do sleep 1; done
 if [ ! -f /tmp/test-dock ]; then dolphin /root & fi
@@ -19,6 +21,6 @@ while [ ! -f /tmp/show-term ]; do sleep 1; done
 konsole --separate -e /bin/bash -c 'cat /etc/debian_version; touch /tmp/term-ready; exec /bin/bash' &
 while [ ! -f /tmp/show-firefox ]; do sleep 1; done
 firefox-esr --version
-firefox-esr file:///tmp/browser.html &
+firefox-esr --marionette https://www.debian.org/ &
 while [ ! -f /tmp/show-office ]; do sleep 1; done
 libreoffice --writer --norestore --nologo >/tmp/office.log 2>&1

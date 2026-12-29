@@ -63,8 +63,9 @@ if [[ "$profile" != labwc ]]; then
       install -Dm755 /profile/pocketlinux-session /usr/local/bin/pocketlinux-session
       if [ "$PROFILE" = xfce ]; then
         install -Dm644 /test/xfce/probe.desktop /root/.config/autostart/probe.desktop
+        cp /test/xfce/browser.html /tmp/
       fi
-      cp /test/$PROFILE/probe /test/xfce/browser.html /tmp/
+      cp /test/$PROFILE/probe /tmp/
       rm -f /etc/machine-id
       apt-get clean' > "$work/packages.log"
 else

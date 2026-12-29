@@ -81,7 +81,7 @@ jobs:
     name: Android emulator with Debian 13 x86_64
     if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[emulator]') || contains(github.event.head_commit.message, '[xfce-test]') || contains(github.event.head_commit.message, '[plasma-test]')))
     runs-on: ubuntu-24.04
-    timeout-minutes: 26
+    timeout-minutes: 37
     steps:
       - uses: actions/checkout@v4
         with:
