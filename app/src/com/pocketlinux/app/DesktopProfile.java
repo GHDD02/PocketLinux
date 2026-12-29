@@ -40,14 +40,16 @@ final class DesktopProfile {
                 Files.deleteIfExists(tmp);
             }
         }
-        Source profile = name -> source.open("plasma/" + name.substring(name.indexOf('/') + 1));
+        Source profile = name -> source.open("plasma/" + name);
+        seed(runtime, "solstice.png", profile);
         for (String name : new String[]{"kdeglobals", "kwinrc", "baloofilerc", "kscreenlockerrc"})
             seed(config, name, profile);
         seedExecutable(directory(directory(directory(root, "usr"), "local"), "bin"), "libreoffice", profile);
     }
 
     /** Seed only missing preferences. The panel, menus and desktop come from Xfce. */
-    static void installXfce(Path root, Source source) throws IOException {
+    static void installXfce(Path root, Source assets) throws IOException {
+        Source source = name -> assets.open("xfce/" + name);
         Path home = directory(root, "root");
         Path config = directory(directory(home, ".config"), "xfce4");
         Path xfconf = directory(directory(config, "xfconf"), "xfce-perchannel-xml");
@@ -70,8 +72,8 @@ final class DesktopProfile {
     private static void seedExecutable(Path dir, String name, Source source) throws IOException {
         Path dest = dir.resolve(name);
         if (!Files.notExists(dest, LinkOption.NOFOLLOW_LINKS)) return;
-        Path tmp = Files.createTempFile(dir, ".xfce-", null);
-        try (InputStream in = source.open("xfce/" + name)) {
+        Path tmp = Files.createTempFile(dir, ".desktop-", null);
+        try (InputStream in = source.open(name)) {
             Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
             if (!tmp.toFile().setExecutable(true, true))
                 throw new IOException("could not prepare " + name);
@@ -84,7 +86,7 @@ final class DesktopProfile {
     private static void seed(Path dir, String name, Source source) throws IOException {
         Path dest = dir.resolve(name);
         if (!Files.notExists(dest, LinkOption.NOFOLLOW_LINKS)) return;
-        try (InputStream in = source.open("xfce/" + name)) {
+        try (InputStream in = source.open(name)) {
             Files.copy(in, dest);
         }
     }

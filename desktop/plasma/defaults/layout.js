@@ -1,4 +1,11 @@
 // Initial layout only. Subsequent sessions use the user's saved Plasma configuration.
+var spaces = desktops();
+for (var n = 0; n < spaces.length; ++n) {
+    var d = spaces[n];
+    d.wallpaperPlugin = "org.kde.image";
+    d.currentConfigGroup = ["Wallpaper", "org.kde.image", "General"];
+    d.writeConfig("Image", "file:///run/pocket/plasma/solstice.png");
+}
 var previous = panels();
 var bar = new Panel();
 bar.location = "top";
@@ -25,7 +32,7 @@ apps.writeConfig("launchers", [
     "applications:org.kde.konsole.desktop", "applications:org.kde.kate.desktop",
     "applications:libreoffice-writer.desktop", "applications:org.kde.gwenview.desktop",
     "applications:org.kde.discover.desktop", "applications:systemsettings.desktop"
-].join(","));
+]);
 if (apps && clock) {
     for (var i = 0; i < previous.length; ++i) previous[i].remove();
     print("LAYOUT_OK");

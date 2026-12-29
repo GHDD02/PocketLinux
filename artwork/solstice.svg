@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1350" viewBox="0 0 2400 1350">
+ <title>Solstice • PocketLinux</title>
+ <defs>
+  <linearGradient id="sky" x2=".2" y2="1">
+   <stop stop-color="#153ba6"/><stop offset=".29" stop-color="#667dde"/>
+   <stop offset=".48" stop-color="#c1b4f7"/><stop offset=".63" stop-color="#ffb59b"/><stop offset="1" stop-color="#f365a6"/>
+  </linearGradient>
+  <radialGradient id="halo">
+   <stop stop-color="#ffedc5"/><stop offset=".25" stop-color="#ffbb99"/><stop offset=".62" stop-color="#ff98cc" stop-opacity=".51"/><stop offset="1" stop-color="#f092ec" stop-opacity="0"/>
+  </radialGradient>
+  <linearGradient id="sun" x2="0" y2="1"><stop stop-color="#fffceb"/><stop offset="1" stop-color="#ffe4bd"/></linearGradient>
+  <linearGradient id="rose" x2=".4" y2=".85"><stop stop-color="#46289d"/><stop offset=".46" stop-color="#ab4bba"/><stop offset="1" stop-color="#ff967e"/></linearGradient>
+  <linearGradient id="bay" x2=".06" y2="1"><stop stop-color="#ffdbc9"/><stop offset=".13" stop-color="#eaa0db"/><stop offset=".54" stop-color="#726edb"/><stop offset="1" stop-color="#3374ec"/></linearGradient>
+  <linearGradient id="blue" x1="0" y1=".9" x2="1" y2=".1"><stop stop-color="#182770"/><stop offset=".48" stop-color="#3149ce"/><stop offset=".84" stop-color="#8271e3"/><stop offset="1" stop-color="#d89cfa"/></linearGradient>
+  <linearGradient id="fold" x1=".2" y1=".05" x2=".7" y2="1"><stop stop-color="#fdbbf4"/><stop offset=".38" stop-color="#a359e8"/><stop offset=".72" stop-color="#6332c8"/><stop offset="1" stop-color="#31189d"/></linearGradient>
+  <linearGradient id="indigo" x1="1" y1=".45" x2=".1" y2=".55"><stop stop-color="#172075"/><stop offset=".64" stop-color="#3d38c0"/><stop offset="1" stop-color="#966be4"/></linearGradient>
+  <linearGradient id="coast" x1=".13" y1=".6" x2=".9" y2=".25"><stop stop-color="#0c215d"/><stop offset=".52" stop-color="#063db0"/><stop offset=".86" stop-color="#0576eb"/><stop offset="1" stop-color="#29beff"/></linearGradient>
+  <linearGradient id="edge" x1=".1" y1=".94" x2=".5" y2=".06"><stop stop-color="#132c90"/><stop offset=".7" stop-color="#4387fa"/><stop offset="1" stop-color="#7af6fc"/></linearGradient>
+  <linearGradient id="shade" x2="1" y2="0"><stop stop-color="#081039"/><stop offset="1" stop-color="#192570"/></linearGradient>
+ </defs>
+ <path fill="url(#sky)" d="M0 0h2400v1350H0z"/>
+ <ellipse cx="1530" cy="642" rx="1170" ry="742" fill="url(#halo)"/>
+ <circle cx="1530" cy="588" r="115" fill="url(#sun)"/>
+ <path fill="url(#rose)" d="M0 198C453 275 531 558 964 620S1216 755 1757 812H0Z"/>
+ <path fill="#d063a5" d="M1224 803C1459 762 1514 694 1667 659C1919 601 1968 369 2400 241V822Z"/>
+ <path fill="url(#bay)" d="M0 780H2400V1350H0Z"/>
+ <path fill="#fff1d2" opacity=".56" d="M1445 794h162l-95 5 41 5-151 3 82-6zM1495 818h119l-156 5zM1437 841h124l-87 5Z"/>
+ <path fill="url(#blue)" d="M0 145C482 304 556 708 912 739C1181 761 1031 806 1374 844L0 916Z"/>
+ <path fill="url(#fold)" d="M0 145C474 338 482 715 912 739C626 761 443 533 0 576Z"/>
+ <path fill="url(#indigo)" d="M2400 225C2184 328 2152 616 1903 673C1705 717 1830 781 1602 828C1776 852 1828 866 1680 927C1610 953 1484 969 1356 992L2400 1082Z"/>
+ <path fill="url(#fold)" d="M2400 225C2152 429 2220 681 1903 673C2150 620 2151 338 2400 225Z"/>
+ <path fill="url(#coast)" d="M0 368C361 370 507 777 813 820C1101 860 872 919 1267 979C1591 1029 1676 1255 1948 1350H0Z"/>
+ <path fill="url(#edge)" d="M0 368C336 371 493 782 813 820C476 800 254 618 0 675Z"/>
+ <path fill="url(#shade)" d="M2400 584C2220 672 2178 940 1839 970C1553 995 1427 1190 1105 1350H2400Z"/>
+ <path fill="url(#coast)" d="M2400 584C2180 808 2199 1137 1839 970C2178 940 2220 672 2400 584Z"/>
+ <path fill="url(#shade)" d="M0 801C258 768 384 980 488 1047C620 1132 1049 1135 1251 1350H0Z"/>
+</svg>
