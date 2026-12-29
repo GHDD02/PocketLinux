@@ -7,6 +7,8 @@ import java.util.regex.Pattern;
 
 /** Locations and file formats shared by the Debian installer and the APK updater. */
 final class Releases {
+    static final String XFCE_ID = "com.pocketlinux.app.xfce";
+    static final String XFCE_ARCHIVE = "debian13-arm64-xfce.tar.zst";
     static final String REPO = "GHDD02/PocketLinux";
     static final String PROJECT = "https://github.com/" + REPO;
     static final String LATEST = PROJECT + "/releases/latest";
@@ -36,7 +38,7 @@ final class Releases {
 
     static void validateImage(String suite, String arch, String name, long size, String sha) throws IOException {
         if (!"trixie".equals(suite) || !"arm64".equals(arch)
-                || !"debian13-arm64-labwc.tar.zst".equals(name)
+                || !("debian13-arm64-labwc.tar.zst".equals(name) || XFCE_ARCHIVE.equals(name))
                 || size <= 0 || !sha.matches("[0-9a-f]{64}"))
             throw new IOException("Invalid Debian 13 ARM64 manifest");
     }

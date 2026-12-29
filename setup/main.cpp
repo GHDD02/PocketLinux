@@ -416,7 +416,8 @@ int main(int argc, char** argv) {
             int out_fd = open(target.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, host_mode);
             if (out_fd < 0) {
                 fprintf(stderr, "[plxsetup] open(%s) failed: %s\n", target.c_str(), strerror(errno));
-                if (!skip_exact(reader, size + pad)) break;
+                if (fp != stdin) fclose(fp);
+                return 1;
             } else {
                 uint64_t left = size;
                 bool ok = true;
@@ -426,13 +427,14 @@ int main(int argc, char** argv) {
                     size_t woff = 0;
                     while (woff < take) {
                         ssize_t nw = write(out_fd, copy_buf + woff, take - woff);
+                        if (nw < 0 && errno == EINTR) continue;
                         if (nw <= 0) { ok = false; break; }
                         woff += static_cast<size_t>(nw);
                     }
                     if (!ok) break;
                     left -= take;
                 }
-                close(out_fd);
+                if (close(out_fd) < 0) ok = false;
                 chmod(target.c_str(), host_mode);
                 write_xattr(target, uid, gid, S_IFREG | (mode & 07777u), false);
                 if (!ok) {
@@ -445,9 +447,12 @@ int main(int argc, char** argv) {
         } else if (typeflag == '2') {
             ensure_parent_dir(target);
             unlink(target.c_str());
-            if (symlink(linkname.c_str(), target.c_str()) == 0) {
-                write_xattr(target, uid, gid, S_IFLNK | 0777u, true);
+            if (symlink(linkname.c_str(), target.c_str()) != 0) {
+                fprintf(stderr, "[plxsetup] symlink(%s) failed: %s\n", target.c_str(), strerror(errno));
+                if (fp != stdin) fclose(fp);
+                return 1;
             }
+            write_xattr(target, uid, gid, S_IFLNK | 0777u, true);
             if (!skip_exact(reader, size + pad)) break;
         } else if (typeflag == '1') {
             std::string lrel;

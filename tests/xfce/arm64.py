@@ -20,9 +20,12 @@ def run(build, root, runtime, output):
     tmp = root / 'tmp'
     shutil.copyfile(here / 'probe', tmp / 'probe')
     name = f'plx-xfce-{os.getpid()}'
+    dns = [l.split()[1] for l in Path('/etc/resolv.conf').read_text().splitlines()
+           if l.startswith('nameserver ')]
     host = subprocess.Popen([
         build / 'pocketlinux_host', '--root', root, '--runtime', runtime, '--socket', name,
-        '--size', '1170x540', '--dpi', '192', '--gpu', '0', '--desktop-language', 'ru'
+        '--size', '1170x540', '--dpi', '192', '--gpu', '0', '--desktop-language', 'ru',
+        '--dns', ','.join(dns)
     ], stdin=subprocess.PIPE)
     frame, buf, fds = None, bytearray(), []
     with socket.socket(socket.AF_UNIX) as link:
@@ -67,16 +70,18 @@ def run(build, root, runtime, output):
                 pump(0.5)
             pump(4)
             prev = capture('desktop')
-            assert prev.size == (1170, 540) and prev.convert('L').histogram()[0] < 210600
+            background = prev
             assert (tmp / 'xfce-ready').is_file(), 'Xfce autostart failed'
-            for app in ('files', 'term'):
+            for app in ('files', 'term', 'web', 'office'):
                 (tmp / ('show-' + app)).touch()
-                pump(5)
+                pump(10 if app in ('web', 'office') else 5)
                 current = capture(app)
-                assert sum(ImageChops.difference(prev, current).convert('L').histogram()[15:]) > 30000
+                assert sum(ImageChops.difference(prev, current).convert('L').histogram()[15:]) > 30000, app
                 prev = current
             assert (tmp / 'term-ready').is_file()
-            print('XFCE_ARM64_PANEL_THUNAR_TERMINAL_PASS', flush=True)
+            assert (tmp / 'https-ready').is_file(), 'HTTPS failed'
+            assert background.size == (1170, 540) and background.convert('L').histogram()[0] < 210600
+            print('XFCE_ARM64_PANEL_THUNAR_TERMINAL_WEB_OFFICE_PASS', flush=True)
         finally:
             if frame:
                 frame[0].close()

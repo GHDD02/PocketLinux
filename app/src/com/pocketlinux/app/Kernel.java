@@ -197,8 +197,12 @@ final class Kernel {
             cmd.add("--terminal");
         } else {
             try {
-                long version = new File(ctx.getApplicationInfo().sourceDir).lastModified();
-                DesktopProfile.install(root().toPath(), ctx.getAssets()::open, version);
+                if (Releases.XFCE_ID.equals(ctx.getPackageName())) {
+                    DesktopProfile.installXfce(root().toPath(), ctx.getAssets()::open);
+                } else {
+                    long version = new File(ctx.getApplicationInfo().sourceDir).lastModified();
+                    DesktopProfile.install(root().toPath(), ctx.getAssets()::open, version);
+                }
                 cmd.add("--desktop-language");
                 cmd.add(ctx.getResources().getConfiguration().getLocales().get(0).getLanguage());
             } catch (IOException e) {

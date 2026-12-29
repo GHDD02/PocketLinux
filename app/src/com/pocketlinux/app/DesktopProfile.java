@@ -26,6 +26,26 @@ final class DesktopProfile {
         return path;
     }
 
+    /** Seed only missing preferences. The panel, menus and desktop come from Xfce. */
+    static void installXfce(Path root, Source source) throws IOException {
+        Path home = directory(root, "root");
+        Path config = directory(directory(home, ".config"), "xfce4");
+        Path xfconf = directory(directory(config, "xfconf"), "xfce-perchannel-xml");
+        Path share = directory(directory(home, ".local"), "share");
+        Path helpers = directory(directory(share, "xfce4"), "helpers");
+        seed(helpers, "netsurf.desktop", source);
+        seed(config, "helpers.rc", source);
+        seed(xfconf, "xfce4-desktop.xml", source);
+    }
+
+    private static void seed(Path dir, String name, Source source) throws IOException {
+        Path dest = dir.resolve(name);
+        if (!Files.notExists(dest, LinkOption.NOFOLLOW_LINKS)) return;
+        try (InputStream in = source.open("xfce/" + name)) {
+            Files.copy(in, dest);
+        }
+    }
+
     static void install(Path root, Source source, long version) throws IOException {
         Path ui = directory(directory(directory(root, "run"), "pocket"), "desktop");
         directory(ui, "labwc");

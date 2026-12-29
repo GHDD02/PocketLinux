@@ -21,6 +21,7 @@ if [[ "${1:-}" == --emulator ]]; then
   [[ -z "${POCKETLINUX_RELEASE:-}" ]] || exit 2
   ABI=x86_64
   ID=com.pocketlinux.app.test
+  if [[ "${PLX_TEST_XFCE:-false}" == true ]]; then ID=com.pocketlinux.app.xfce; fi
   OUT="$ROOT/build/emulator-apk"
   NATIVE="$ROOT/build/ndk-test"
   cmake -S "$ROOT" -B "$NATIVE" -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -39,13 +40,20 @@ sed "s/com\.pocketlinux\.app\.files/$ID.files/" "$ROOT/app/AndroidManifest.xml" 
 if [[ "$ID" == com.pocketlinux.app.test ]]; then
   sed -i.bak 's|android:label="@string/app_name"|android:label="PocketLinux Test"|' "$OUT/AndroidManifest.xml"
   rm "$OUT/AndroidManifest.xml.bak"
+elif [[ "$ID" == com.pocketlinux.app.xfce ]]; then
+  [[ "${POCKETLINUX_XFCE_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || { echo "Expected verified POCKETLINUX_XFCE_SHA256"; exit 1; }
+  cp -R "$ROOT/desktop/xfce/defaults" "$OUT/apk/assets/xfce"
+  printf '%s\n' "$POCKETLINUX_XFCE_SHA256" > "$OUT/apk/assets/xfce.sha256"
+  sed -i 's|android:label="@string/app_name"|android:label="PocketLinux Xfce"|' "$OUT/AndroidManifest.xml"
 fi
 EXTRA_TESTS=()
-if [[ "$ABI" == x86_64 ]]; then
+if [[ "$ABI" == x86_64 && "$ID" == com.pocketlinux.app.test ]]; then
   sed -i '/<\/manifest>/i\    <instrumentation android:name="com.pocketlinux.app.RestartTest" android:targetPackage="com.pocketlinux.app.test" />' "$OUT/AndroidManifest.xml"
   EXTRA_TESTS+=("$ROOT/tests/android/RestartTest.java")
 fi
-"$ROOT/scripts/desktop_assets.sh" "$OUT/apk/assets/desktop" "$ABI"
+if [[ "$ID" != com.pocketlinux.app.xfce ]]; then
+  "$ROOT/scripts/desktop_assets.sh" "$OUT/apk/assets/desktop" "$ABI"
+fi
 "$BT/aapt2" compile --dir "$ROOT/app/res" -o "$OUT/res/compiled.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" \
   --manifest "$OUT/AndroidManifest.xml" --rename-manifest-package "$ID" --java "$OUT/gen" \

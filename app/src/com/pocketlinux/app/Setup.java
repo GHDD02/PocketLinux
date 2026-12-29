@@ -56,12 +56,14 @@ final class Setup {
     private final Button cancelExtractBtn;
     private Button back;
 
+    private final boolean xfce;
     private volatile boolean busy;
     private volatile boolean aborted;
     private volatile Process extractProc;
 
     Setup(Activity activity, Kernel kernel, Runnable done, Runnable cancel) {
         this.activity = activity;
+        xfce = Releases.XFCE_ID.equals(activity.getPackageName());
         this.kernel = kernel;
         this.done = done;
         this.cancel = cancel;
@@ -73,14 +75,15 @@ final class Setup {
         box.setBackgroundColor(activity.getColor(R.color.back));
 
         TextView title = new TextView(activity);
-        title.setText("PocketLinux");
+        title.setText(xfce ? "PocketLinux Xfce" : "PocketLinux");
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(activity.getColor(R.color.ink));
         box.addView(title);
 
         TextView sub = new TextView(activity);
-        sub.setText("Debian 13 (Trixie) ARM64 · Labwc · Wayland · ALSA");
+        sub.setText(xfce ? "Debian 13 (Trixie) ARM64 · Xfce 4.20 · Wayland"
+                : "Debian 13 (Trixie) ARM64 · Labwc · Wayland · ALSA");
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         sub.setTextColor(activity.getColor(R.color.faint));
         sub.setPadding(0, dp(4), 0, dp(20));
@@ -116,7 +119,7 @@ final class Setup {
         downloadBtn = new Button(activity);
         downloadBtn.setText("Скачать Debian 13");
         downloadBtn.setOnClickListener(v -> downloadAndInstall());
-        buttons.addView(downloadBtn);
+        if (!xfce) buttons.addView(downloadBtn);
 
         installBtn = new Button(activity);
         installBtn.setText("Установить rootfs");
@@ -124,7 +127,7 @@ final class Setup {
         buttons.addView(installBtn);
 
         pickBtn = new Button(activity);
-        pickBtn.setText("Выбрать архив");
+        pickBtn.setText(xfce ? "Выбрать архив Xfce" : "Выбрать архив");
         pickBtn.setOnClickListener(v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             activity.startActivityForResult(i, PICK);
@@ -171,6 +174,17 @@ final class Setup {
     }
 
     private void refresh() {
+        if (xfce) {
+            double free = activity.getFilesDir().getUsableSpace() / 1e9;
+            status.setText("Выберите " + Releases.XFCE_ARCHIVE + " без распаковки.\n"
+                    + "Образ PocketLinux собран из официальных пакетов Debian.\n"
+                    + "Оставьте около 5 ГБ для установки и работы. Свободно "
+                    + String.format(Locale.ROOT, "%.1f ГБ", free)
+                    + ".\nПриложение проверит SHA-256 перед первым запуском.");
+            installBtn.setVisibility(kernel.importTar().isFile() ? View.VISIBLE : View.GONE);
+            checkBtn.setVisibility(kernel.installed() ? View.VISIBLE : View.GONE);
+            return;
+        }
         long pageKb = Kernel.pageSize() / 1024;
         File bin = kernel.binary();
         File host = kernel.hostBinary();
@@ -334,6 +348,19 @@ final class Setup {
     }
 
     private void runExtractSync(String archiveArg, Uri streamUri, String sha256) {
+        if (xfce) {
+            // The archive travels separately. Bind this APK to the verified
+            // build, for both document picker streams and ADB imports.
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    activity.getAssets().open("xfce.sha256"), StandardCharsets.US_ASCII))) {
+                sha256 = reader.readLine();
+                if (sha256 == null || !sha256.matches("[a-f0-9]{64}"))
+                    throw new IOException("Некорректная контрольная сумма образа Xfce");
+            } catch (IOException e) {
+                fail(e.getMessage());
+                return;
+            }
+        }
         File dest = kernel.rootfs.staging;
         try {
             kernel.rootfs.recover();

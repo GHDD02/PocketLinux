@@ -38,6 +38,16 @@ public final class DesktopProfileTest {
         } catch (IOException expected) {
             assert Files.notExists(root.resolve("pocket"));
         }
+        var xfce = Files.createTempDirectory("xfce");
+        DesktopProfile.installXfce(xfce, assets);
+        var config = xfce.resolve("root/.config/xfce4");
+        assert Files.readString(config.resolve("helpers.rc")).equals("xfce/helpers.rc");
+        assert Files.isRegularFile(xfce.resolve("root/.local/share/xfce4/helpers/netsurf.desktop"));
+        var background = config.resolve("xfconf/xfce-perchannel-xml/xfce4-desktop.xml");
+        Files.writeString(background, "personal");
+        DesktopProfile.installXfce(xfce, file -> {throw new AssertionError("overwriting preferences");});
+        assert Files.readString(background).equals("personal");
+        assert Files.notExists(xfce.resolve("run/pocket/desktop"));
         System.out.println("DesktopProfileTest PASS");
     }
 }

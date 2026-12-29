@@ -36,6 +36,9 @@ public final class ReleasesTest {
         }
         String image = "debian13-arm64-labwc.tar.zst";
         Releases.validateImage("trixie", "arm64", image, 230678008, hash);
+        Releases.validateImage("trixie", "arm64", Releases.XFCE_ARCHIVE, 916266446, hash);
+        invalidImage("trixie", "arm64", "../" + Releases.XFCE_ARCHIVE, 1, hash);
+        invalidImage("trixie", "amd64", Releases.XFCE_ARCHIVE, 1, hash);
         invalidImage("bookworm", "arm64", image, 1, hash);
         invalidImage("trixie", "amd64", image, 1, hash);
         invalidImage("trixie", "arm64", "../" + image, 1, hash);

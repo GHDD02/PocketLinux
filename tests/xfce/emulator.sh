@@ -10,13 +10,13 @@ guest cat files/rootfs/tmp/probe.log
 guest cat files/rootfs/tmp/xfce-ready | grep ready
 adb shell dumpsys activity services "$id" | grep 'isForeground=true'
 echo XFCE_AUTOSTART_PASS
-for app in files term web; do
+for app in files term web office; do
     guest touch "files/rootfs/tmp/show-$app"
-    if [[ "$app" == web ]]; then sleep 22; else sleep 6; fi
+    if [[ "$app" == web || "$app" == office ]]; then sleep 22; else sleep 6; fi
     adb exec-out screencap -p > "$work/$app.png"
 done
 guest cat files/rootfs/tmp/probe.log | tail -40
-guest ls files/rootfs/tmp/term-ready
+guest ls files/rootfs/tmp/term-ready files/rootfs/tmp/https-ready
 /usr/bin/python3 - "$work" <<'PY'
 from PIL import Image, ImageChops
 from pathlib import Path
@@ -27,7 +27,7 @@ def load(name):
     return frame
 prev = load('desktop')
 assert prev.convert("L").histogram()[0] < prev.width * prev.height // 3
-for app in ['files', 'term']:
+for app in ['files', 'term', 'web', 'office']:
     frame = load(app)
     assert sum(ImageChops.difference(prev, frame).convert('L').histogram()[15:]) > 120000, app
     prev = frame

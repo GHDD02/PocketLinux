@@ -42,9 +42,9 @@ mkdir -p "$HOME/.android"
 export POCKETLINUX_KEYSTORE="$work/test.keystore"
 keytool -genkeypair -keystore "$POCKETLINUX_KEYSTORE" -alias emitter -keyalg RSA \
   -storepass android -keypass android -validity 10 -dname "CN=Emulator Test"
-scripts/build_apk.sh --emulator
 
 if [[ "$xfce" == true ]]; then
+  id=com.pocketlinux.app.xfce
   docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive \
     -v "$PWD/desktop/xfce:/profile:ro" -v "$PWD/tests/xfce:/test:ro" debian:trixie-slim \
     sh -ec 'apt-get update -qq
@@ -75,6 +75,8 @@ else
 fi
 docker export plx-test-image | zstd -1 -T2 -o "$work/root.tar.zst"
 
+archive_sha="$(sha256sum "$work/root.tar.zst" | cut -d' ' -f1)"
+POCKETLINUX_XFCE_SHA256="$archive_sha" scripts/build_apk.sh --emulator
 timeout 120 adb wait-for-device
 timeout 150 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
 adb shell getprop ro.build.version.release
@@ -90,7 +92,7 @@ base="$(adb shell pm path "$id" | tr -d '\r' | sed -n 's/^package:\(.*\)\/base.a
 [[ -n "$base" ]]
 lib="$base/lib/x86_64"
 adb shell run-as "$id" mkdir -p files
-adb shell -T "run-as $id $lib/libplxsetup.so --extract - --dest files/rootfs" < "$work/root.tar.zst" >"$work/extract.log"
+adb shell -T "run-as $id $lib/libplxsetup.so --extract - --sha256 $archive_sha --dest files/rootfs" < "$work/root.tar.zst" >"$work/extract.log"
 tail -3 "$work/extract.log"
 # Isolate loader failures from any Android lifecycle or graphics issues.
 timeout 12 adb shell "run-as $id $lib/libpocketlinux.so -v --root files/rootfs -- /bin/sh -c 'exec /bin/true'" \

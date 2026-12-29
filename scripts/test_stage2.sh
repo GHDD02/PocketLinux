@@ -35,6 +35,13 @@ if "$BUILD/plxsetup" --extract "$WORK/test.tar.zst" --dest "$WORK/out_bad" --sha
   exit 1
 fi
 
+# A matching download digest cannot compensate for a failed local write.
+mkdir -p "$WORK/out_conflict/etc/secret.txt"
+if "$BUILD/plxsetup" --extract "$WORK/test.tar.zst" --dest "$WORK/out_conflict" --sha256 "$SHA_ZST" 2>/dev/null; then
+  echo "FAIL: plxsetup accepted an incomplete installation" >&2
+  exit 1
+fi
+
 # Verify extracted content, symlink, and user.plx.stat xattr (magic=0x504C5853, mode includes 04755)
 [[ "$(cat "$WORK/out_zst/etc/secret.txt")" == "hello_plxsetup" ]]
 [[ "$(readlink "$WORK/out_zst/etc/link.txt")" == "/etc/secret.txt" ]]

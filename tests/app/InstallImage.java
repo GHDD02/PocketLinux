@@ -21,6 +21,10 @@ public final class InstallImage {
         assert Files.readString(profile).equals("personal profile");
         assert Files.readString(saved).equals("personal download");
         if (conflict) assert Files.isRegularFile(live.resolve("root/.profile.plx-dist"));
+        if (args.length > 1) {
+            Path assets = Path.of(args[1]);
+            DesktopProfile.installXfce(live, file -> Files.newInputStream(assets.resolve(Path.of(file).getFileName())));
+        }
         System.out.println("ARM64_ROOTFS_UPGRADE_PASS");
     }
 }

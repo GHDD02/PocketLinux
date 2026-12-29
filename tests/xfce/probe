@@ -9,11 +9,17 @@ for i in $(seq 1 60); do
     sleep 1
 done
 xfconf-query -c xfce4-panel -l | grep -q '^/panels'
-xfconf-query -c xfce4-desktop -l
+xfconf-query -c xfce4-desktop -lv | grep -E 'image|style' || true
+echo "LANG=$LANG"
+xfce4-mime-helper --query WebBrowser || true
+
 echo ready > /tmp/xfce-ready
 while [ ! -f /tmp/show-files ]; do sleep 1; done
 thunar /root &
 while [ ! -f /tmp/show-term ]; do sleep 1; done
 xfce4-terminal --disable-server -x /bin/bash -c 'cat /etc/debian_version; touch /tmp/term-ready; exec /bin/bash' &
 while [ ! -f /tmp/show-web ]; do sleep 1; done
-exec firefox-esr --no-remote https://www.debian.org/
+curl -fsSL --max-time 30 https://www.debian.org/ -o /tmp/debian.html && grep -iq '<title>Debian' /tmp/debian.html && touch /tmp/https-ready &
+xfce4-mime-helper --launch WebBrowser https://www.debian.org/
+while [ ! -f /tmp/show-office ]; do sleep 1; done
+exec libreoffice --writer --norestore --nologo
