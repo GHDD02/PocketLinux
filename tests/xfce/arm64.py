@@ -9,6 +9,7 @@ import sys
 import time
 
 from PIL import Image, ImageChops
+from check_browser import rendered
 from mock_link import recv_lines_and_fds
 
 
@@ -18,7 +19,8 @@ def run(build, root, runtime, output):
     autostart.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(here / 'probe.desktop', autostart / 'probe.desktop')
     tmp = root / 'tmp'
-    shutil.copyfile(here / 'probe', tmp / 'probe')
+    for asset in ['probe', 'browser.html']:
+        shutil.copyfile(here / asset, tmp / asset)
     name = f'plx-xfce-{os.getpid()}'
     dns = [l.split()[1] for l in Path('/etc/resolv.conf').read_text().splitlines()
            if l.startswith('nameserver ')]
@@ -73,10 +75,18 @@ def run(build, root, runtime, output):
             background = prev
             assert (tmp / 'xfce-ready').is_file(), 'Xfce autostart failed'
             assert (root / 'run/pocket/xfce/session-ready').is_file(), 'Xfce did not respond on D-Bus'
-            for app in ('files', 'term', 'web', 'office'):
+            for app in ('files', 'term', 'web', 'firefox', 'office'):
                 (tmp / ('show-' + app)).touch()
                 pump(10 if app in ('web', 'office') else 5)
                 current = capture(app)
+                if app == 'firefox':
+                    for _ in range(15):
+                        if rendered(current):
+                            break
+                        pump(1)
+                        current = capture(app)
+                    assert rendered(current), 'Firefox did not display JavaScript output'
+                    print('XFCE_ARM64_FIREFOX_JS_PASS', flush=True)
                 assert sum(ImageChops.difference(prev, current).convert('L').histogram()[15:]) > 30000, app
                 prev = current
             assert (tmp / 'term-ready').is_file()

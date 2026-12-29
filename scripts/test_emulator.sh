@@ -29,7 +29,7 @@ cleanup() {
       {
         timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/probe.log | tail -45 || true
         timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/office.log | tail -20 || true
-        timeout 10 adb logcat -d | grep -Ei 'segfault|soffice|libreoffice|oosplash|signal 11' | tail -30 || true
+        timeout 10 adb logcat -d | grep -Ei 'firefox|segfault|soffice|libreoffice|oosplash|signal 11' | tail -30 || true
       } | tee "$work/xfce-debug.txt"
     fi
     timeout 10 adb shell run-as "$id" cat files/pocketlinux.log || true
@@ -60,7 +60,7 @@ if [[ "$xfce" == true ]]; then
       echo KEYMAP=us > /etc/vconsole.conf
       install -Dm755 /profile/pocketlinux-session /usr/local/bin/pocketlinux-session
       install -Dm644 /test/probe.desktop /root/.config/autostart/probe.desktop
-      cp /test/probe /tmp/probe
+      cp /test/probe /test/browser.html /tmp/
       rm -f /etc/machine-id
       apt-get clean' > "$work/packages.log"
 else

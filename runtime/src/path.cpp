@@ -1,4 +1,5 @@
 #include "path.hpp"
+#include "path_scratch.hpp"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -182,7 +183,9 @@ int resolve_path(int dirfd,
     if (!guest_path) return -EFAULT;
     if (guest_path[0] == '\0') return -ENOENT;
 
-    char vpath[kMaxPath];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& vpath = scratch[0];
     size_t vlen = 1;
     vpath[0] = '/';
     vpath[1] = '\0';
@@ -203,7 +206,7 @@ int resolve_path(int dirfd,
         vlen = rt_strlen(vpath);
     }
 
-    char remaining[kMaxPath];
+    auto& remaining = scratch[1];
     if (!rt_str_copy(remaining, sizeof(remaining), guest_path)) return -ENAMETOOLONG;
 
     bool trailing_slash = guest_path[rt_strlen(guest_path) - 1] == '/';
@@ -249,10 +252,10 @@ int resolve_path(int dirfd,
 
         if (!has_more && !follow_final) break;
 
-        char candidate[kMaxPath];
+        auto& candidate = scratch[2];
         if (map_vpath_to_host(vpath, candidate, sizeof(candidate), &pass) < 0) return -ENAMETOOLONG;
 
-        char linkbuf[kMaxPath];
+        auto& linkbuf = scratch[3];
         long lr = raw_syscall4(__NR_readlinkat, AT_FDCWD, reinterpret_cast<long>(candidate),
                                reinterpret_cast<long>(linkbuf), sizeof(linkbuf) - 1);
         if (lr >= 0) {

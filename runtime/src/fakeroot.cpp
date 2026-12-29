@@ -8,6 +8,7 @@
 
 #include "arch.hpp"
 #include "path.hpp"
+#include "path_scratch.hpp"
 #include "rt_util.hpp"
 #include "state.hpp"
 
@@ -166,7 +167,10 @@ long link_or_backup(const char* from, const char* to, int flags) {
               !rt_strcmp(suffix, "-old");
     if (!db && rt_strcmp(suffix, ".dpkg-tmp") && rt_strcmp(suffix, ".dpkg-old")) return rc;
 
-    char tmp[kMaxPath], tid[24];
+    char tid[24];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& tmp = scratch[0];
     rt_u64_to_dec(raw_syscall0(__NR_gettid), tid, sizeof(tid));
     if (!rt_str_copy(tmp, sizeof(tmp), to) || !rt_str_append(tmp, sizeof(tmp), ".plx-") ||
         !rt_str_append(tmp, sizeof(tmp), tid)) return -ENAMETOOLONG;
@@ -209,7 +213,9 @@ long sys_xattr(long nr, long target, long arg1, long arg2, long arg3, long arg4)
     bool by_fd = nr == __NR_fsetxattr || nr == __NR_fgetxattr ||
                  nr == __NR_flistxattr || nr == __NR_fremovexattr;
     bool list = nr == __NR_listxattr || nr == __NR_llistxattr || nr == __NR_flistxattr;
-    char host[kMaxPath];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& host = scratch[0];
     bool priv;
     if (by_fd) {
         priv = private_fd(static_cast<int>(target));
@@ -299,7 +305,9 @@ long sys_fakeroot_fchmodat(int dirfd, const char* guest_path, uint32_t mode, int
         else return sys_fakeroot_fchmod(dirfd, mode, true);
     }
     bool nofollow = (flags & AT_SYMLINK_NOFOLLOW) != 0;
-    char host[kMaxPath];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& host = scratch[0];
     bool pass = false;
     int rc = resolve_path(dirfd, guest_path, host, sizeof(host), !nofollow, &pass);
     if (rc < 0) return rc;
@@ -361,7 +369,9 @@ long sys_fakeroot_fchownat(int dirfd, const char* guest_path, uint32_t uid, uint
         else return sys_fakeroot_fchown(dirfd, uid, gid, true);
     }
     bool nofollow = (flags & AT_SYMLINK_NOFOLLOW) != 0;
-    char host[kMaxPath];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& host = scratch[0];
     bool pass = false;
     int rc = resolve_path(dirfd, guest_path, host, sizeof(host), !nofollow, &pass);
     if (rc < 0) return rc;
@@ -409,7 +419,9 @@ long sys_fakeroot_fchown(int fd, uint32_t uid, uint32_t gid, bool empty_path) {
 }
 
 long sys_fakeroot_mknodat(int dirfd, const char* guest_path, uint32_t mode, uint64_t dev) {
-    char host[kMaxPath];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& host = scratch[0];
     bool pass = false;
     int rc = resolve_path(dirfd, guest_path, host, sizeof(host), false, &pass);
     if (rc < 0) return rc;

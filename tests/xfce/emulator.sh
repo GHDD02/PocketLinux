@@ -12,8 +12,18 @@ adb shell dumpsys activity services "$id" | grep 'isForeground=true'
 guest cat files/pocketlinux.log | grep 'the desktop is seen'
 guest ls files/rootfs/run/pocket/xfce/session-ready
 echo XFCE_AUTOSTART_PASS
-for app in files term web office; do
+for app in files term web firefox office; do
     guest touch "files/rootfs/tmp/show-$app"
+    if [[ "$app" == firefox ]]; then
+        for i in {1..20}; do
+            sleep 2
+            adb exec-out screencap -p > "$work/firefox.png"
+            if /usr/bin/python3 tests/xfce/check_browser.py "$work/firefox.png"; then break; fi
+        done
+        /usr/bin/python3 tests/xfce/check_browser.py "$work/firefox.png"
+        echo XFCE_ANDROID_FIREFOX_JS_PASS
+        continue
+    fi
     if [[ "$app" == web || "$app" == office ]]; then sleep 22; else sleep 6; fi
     adb exec-out screencap -p > "$work/$app.png"
 done
@@ -30,7 +40,7 @@ def load(name):
     return frame
 prev = load('desktop')
 assert prev.convert("L").histogram()[0] < prev.width * prev.height // 3
-for app in ['files', 'term', 'web', 'office']:
+for app in ['files', 'term', 'web', 'firefox', 'office']:
     frame = load(app)
     assert sum(ImageChops.difference(prev, frame).convert('L').histogram()[15:]) > 120000, app
     prev = frame
@@ -49,7 +59,7 @@ guest ls files/rootfs/root/kept
 echo ANDROID_BACKGROUND_RETURN_PASS
 for attempt in {2..20}; do
     adb shell am force-stop "$id"
-    for marker in show-files show-term show-web show-office xfce-ready; do
+    for marker in show-files show-term show-web show-firefox show-office xfce-ready; do
         guest mv "files/rootfs/tmp/$marker" "files/$marker.prev" 2>/dev/null || true
     done
     guest mv files/pocketlinux.log files/pocketlinux.prev

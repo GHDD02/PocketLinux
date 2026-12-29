@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>PocketLinux browser test</title>
+<style>
+  body { margin: 0; font: bold 32px sans-serif; text-align: center; }
+  p { background: white; padding: 18px; }
+</style>
+<p id="status">Waiting for JavaScript</p>
+<script>
+  // Give the screenshot test two colors that are absent from the Xfce theme.
+  async function check() {
+    const probe = await fetch(URL.createObjectURL(new Blob(['{"value":42}'])));
+    const data = await probe.json();
+    if (data.value !== 42) return;
+    document.body.style.background = 'linear-gradient(90deg, #18d08b 50%, #9035de 50%)';
+    document.querySelector('#status').textContent = 'Debian 13 · Firefox ESR · JavaScript OK';
+  }
+  check();
+</script>

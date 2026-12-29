@@ -25,6 +25,9 @@ xfce4-terminal --disable-server -x /bin/bash -c 'cat /etc/debian_version; touch 
 while [ ! -f /tmp/show-web ]; do sleep 1; done
 curl -fsSL --max-time 30 https://www.debian.org/ -o /tmp/debian.html && grep -iq '<title>Debian' /tmp/debian.html && touch /tmp/https-ready &
 xfce4-mime-helper --launch WebBrowser https://www.debian.org/
+while [ ! -f /tmp/show-firefox ]; do sleep 1; done
+firefox-esr --version
+firefox-esr --no-remote file:///tmp/browser.html &
 while [ ! -f /tmp/show-office ]; do sleep 1; done
 command -v libreoffice
 if [ -r /proc/version ]; then echo "oosplash"; else echo "direct LibreOffice"; fi

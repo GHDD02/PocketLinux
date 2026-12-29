@@ -59,7 +59,7 @@ EOF
 chmod +x "$RFS/tests/outer.sh"
 
 # Compile test binaries (dynamic, using guest glibc/ld-linux!)
-for name in test_paths test_fakeroot test_sysvshm test_guard test_bench test_spawn test_libc test_vfs test_platform_trap; do
+for name in test_paths test_fakeroot test_sysvshm test_guard test_bench test_spawn test_libc test_altstack test_vfs test_platform_trap; do
   gcc -O2 -Wall -pthread "$ROOT/tests/stage1/${name}.c" -o "$RFS/tests/${name}"
   # Copy any extra runtime libraries needed by compiled test
   ldd "$RFS/tests/${name}" 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i ~ /^\//) print $i}' | while read -r lib; do
@@ -126,6 +126,7 @@ env -i HOME=/root PLX_HOST_MARKER=yes "$PLX" --root "$RFS" --inherit-env -- /bin
   test "$PLX_HOST_MARKER" = yes
 '
 "$PLX" --root "$RFS" -- /tests/test_libc
+"$PLX" --root "$RFS" -- /tests/test_altstack
 gcc -O2 -Wall -pthread -static -no-pie "$ROOT/tests/stage1/test_libc.c" -o "$RFS/tests/test_static"
 "$PLX" --root "$RFS" -- /tests/test_static
 

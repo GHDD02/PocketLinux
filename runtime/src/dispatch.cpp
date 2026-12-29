@@ -15,6 +15,7 @@
 #include "elf_loader.hpp"
 #include "fakeroot.hpp"
 #include "path.hpp"
+#include "path_scratch.hpp"
 #include "rt_util.hpp"
 #include "state.hpp"
 #include "seccomp.hpp"
@@ -27,7 +28,9 @@ namespace {
 constexpr uint64_t kSigBitSys = 1ull << (SIGSYS - 1);
 
 long handle_openat(int dirfd, const char* path, int flags, uint32_t mode) {
-    char host[kMaxPath];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& host = scratch[0];
     bool exclusive = (flags & (O_CREAT | O_EXCL)) == (O_CREAT | O_EXCL);
     bool follow = !(flags & O_NOFOLLOW) && !exclusive;
     int rc = resolve_path(dirfd, path, host, sizeof(host), follow);
@@ -39,7 +42,9 @@ long handle_openat(int dirfd, const char* path, int flags, uint32_t mode) {
 }
 
 long handle_mkdirat(int dirfd, const char* path, uint32_t mode) {
-    char host[kMaxPath];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& host = scratch[0];
     int rc = resolve_path(dirfd, path, host, sizeof(host), false);
     if (rc < 0) return rc;
     if (g_state.fakeroot && is_inside_rootfs(host)) return fakeroot_mkdir(host, mode);
@@ -54,7 +59,9 @@ long handle_newfstatat(int dirfd, const char* path, KernelStat* st, int flags) {
         return r;
     }
     bool nofollow = (flags & AT_SYMLINK_NOFOLLOW) && path && *path && path[rt_strlen(path) - 1] != '/';
-    char host[kMaxPath];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& host = scratch[0];
     int rc = resolve_path(dirfd, path, host, sizeof(host), !nofollow);
     if (rc < 0) return rc;
     long r = raw_syscall4(__NR_newfstatat, AT_FDCWD, reinterpret_cast<long>(host),
@@ -71,7 +78,9 @@ long handle_statx(int dirfd, const char* path, int flags, uint32_t mask, KernelS
         return r;
     }
     bool nofollow = (flags & AT_SYMLINK_NOFOLLOW) && path && *path && path[rt_strlen(path) - 1] != '/';
-    char host[kMaxPath];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& host = scratch[0];
     int rc = resolve_path(dirfd, path, host, sizeof(host), !nofollow);
     if (rc < 0) return rc;
     long r = raw_syscall5(__NR_statx, AT_FDCWD, reinterpret_cast<long>(host), flags, mask, reinterpret_cast<long>(stx));
@@ -87,8 +96,10 @@ long handle_readlinkat(int dirfd, const char* path, char* buf, size_t bufsiz) {
                                     reinterpret_cast<long>(buf), static_cast<long>(bufsiz));
 
     // Resolve up to final symlink without following it, capturing virtual path.
-    char host[kMaxPath];
-    char vpath[kMaxPath];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& host = scratch[0];
+    auto& vpath = scratch[1];
     int rc = resolve_path(dirfd, path, host, sizeof(host), false, nullptr, vpath, sizeof(vpath));
     if (rc < 0) return rc;
 
@@ -115,7 +126,8 @@ long handle_readlinkat(int dirfd, const char* path, char* buf, size_t bufsiz) {
                             reinterpret_cast<long>(buf), static_cast<long>(bufsiz));
 
     // Translate the complete proc target before applying the caller's buffer limit.
-    char target[kMaxPath], guest[kMaxPath];
+    auto& target = scratch[2];
+    auto& guest = scratch[3];
     long r = raw_syscall4(__NR_readlinkat, AT_FDCWD, reinterpret_cast<long>(host),
                           reinterpret_cast<long>(target), sizeof(target) - 1);
     if (r <= 0) return r;
@@ -128,8 +140,10 @@ long handle_readlinkat(int dirfd, const char* path, char* buf, size_t bufsiz) {
 }
 
 long handle_chdir(const char* path) {
-    char host[kMaxPath];
-    char vpath[kMaxPath];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& host = scratch[0];
+    auto& vpath = scratch[1];
     int rc = resolve_path(AT_FDCWD, path, host, sizeof(host), true, nullptr, vpath, sizeof(vpath));
     if (rc < 0) return rc;
     long r = raw_syscall1(__NR_chdir, reinterpret_cast<long>(host));
@@ -139,10 +153,12 @@ long handle_chdir(const char* path) {
 
 long handle_getcwd(char* buf, size_t size) {
     if (!buf || size == 0) return -EINVAL;
-    char host[kMaxPath];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& host = scratch[0];
     long r = raw_syscall2(__NR_getcwd, reinterpret_cast<long>(host), sizeof(host));
     if (r < 0) return r;
-    char guest[kMaxPath];
+    auto& guest = scratch[1];
     if (host_to_guest_path(host, guest, sizeof(guest)) < 0) {
         rt_str_copy(guest, sizeof(guest), g_state.cwd_vpath[0] ? g_state.cwd_vpath : "/");
     }
@@ -225,7 +241,9 @@ long handle_unix_sockaddr(long nr, int sockfd, const struct sockaddr* addr, uint
     rt_memcpy(gpath, sun->sun_path, plen);
     gpath[plen] = '\0';
 
-    char host[kMaxPath];
+    PathScratch scratch;
+    if (!scratch) return -ENOMEM;
+    auto& host = scratch[0];
     int rc = resolve_path(AT_FDCWD, gpath, host, sizeof(host), false);
     if (rc < 0) return rc;
 
@@ -242,7 +260,7 @@ long handle_unix_sockaddr(long nr, int sockfd, const struct sockaddr* addr, uint
     while (slash > 0 && host[slash - 1] != '/') --slash;
     if (slash == 0 || slash == hlen) return -ENAMETOOLONG;
     const char* base = host + slash;
-    char parent[kMaxPath];
+    auto& parent = scratch[1];
     if (slash == 1) {
         parent[0] = '/';
         parent[1] = '\0';
@@ -342,14 +360,18 @@ long dispatch_syscall(ucontext_t* uc) {
                                 reinterpret_cast<KernelStatx*>(a4));
 #endif
         case __NR_faccessat: {
-            char host[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& host = scratch[0];
             int rc = resolve_path(static_cast<int>(a0), reinterpret_cast<const char*>(a1), host, sizeof(host), true);
             if (rc < 0) return rc;
             return raw_syscall3(__NR_faccessat, AT_FDCWD, reinterpret_cast<long>(host), a2);
         }
 #ifdef __NR_faccessat2
         case __NR_faccessat2: {
-            char host[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& host = scratch[0];
             bool follow = (a3 & AT_SYMLINK_NOFOLLOW) == 0;
             int rc = resolve_path(static_cast<int>(a0), reinterpret_cast<const char*>(a1), host, sizeof(host), follow);
             if (rc < 0) return rc;
@@ -381,7 +403,9 @@ long dispatch_syscall(ucontext_t* uc) {
             return handle_mkdirat(static_cast<int>(a0), reinterpret_cast<const char*>(a1),
                                   static_cast<uint32_t>(a2));
         case __NR_unlinkat: {
-            char host[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& host = scratch[0];
             int rc = resolve_path(static_cast<int>(a0), reinterpret_cast<const char*>(a1), host, sizeof(host), false);
             if (rc < 0) return rc;
             return raw_syscall3(__NR_unlinkat, AT_FDCWD, reinterpret_cast<long>(host), a2);
@@ -391,7 +415,10 @@ long dispatch_syscall(ucontext_t* uc) {
         case __NR_renameat2:
 #endif
         {
-            char h1[kMaxPath], h2[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& h1 = scratch[0];
+            auto& h2 = scratch[1];
             int rc1 = resolve_path(static_cast<int>(a0), reinterpret_cast<const char*>(a1), h1, sizeof(h1), false);
             if (rc1 < 0) return rc1;
             int rc2 = resolve_path(static_cast<int>(a2), reinterpret_cast<const char*>(a3), h2, sizeof(h2), false);
@@ -406,7 +433,10 @@ long dispatch_syscall(ucontext_t* uc) {
                                 AT_FDCWD, reinterpret_cast<long>(h2));
         }
         case __NR_linkat: {
-            char h1[kMaxPath], h2[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& h1 = scratch[0];
+            auto& h2 = scratch[1];
             bool follow = (a4 & AT_SYMLINK_FOLLOW) != 0;
             int rc1 = resolve_path(static_cast<int>(a0), reinterpret_cast<const char*>(a1), h1, sizeof(h1), follow);
             if (rc1 < 0) return rc1;
@@ -416,7 +446,9 @@ long dispatch_syscall(ucontext_t* uc) {
         }
         case __NR_symlinkat: {
             // Do NOT rewrite target (a0) — symlinks store virtual guest paths!
-            char hlink[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& hlink = scratch[0];
             int rc = resolve_path(static_cast<int>(a1), reinterpret_cast<const char*>(a2), hlink, sizeof(hlink), false);
             if (rc < 0) return rc;
             return raw_syscall3(__NR_symlinkat, a0, AT_FDCWD, reinterpret_cast<long>(hlink));
@@ -439,19 +471,25 @@ long dispatch_syscall(ucontext_t* uc) {
         case __NR_utimensat: {
             if (!a1) return raw_syscall4(__NR_utimensat, a0, 0, a2, a3);
             bool follow = (a3 & AT_SYMLINK_NOFOLLOW) == 0;
-            char host[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& host = scratch[0];
             int rc = resolve_path(static_cast<int>(a0), reinterpret_cast<const char*>(a1), host, sizeof(host), follow);
             if (rc < 0) return rc;
             return raw_syscall4(__NR_utimensat, AT_FDCWD, reinterpret_cast<long>(host), a2, a3);
         }
         case __NR_statfs: {
-            char host[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& host = scratch[0];
             int rc = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a0), host, sizeof(host), true);
             if (rc < 0) return rc;
             return raw_syscall2(__NR_statfs, reinterpret_cast<long>(host), a1);
         }
         case __NR_truncate: {
-            char host[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& host = scratch[0];
             int rc = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a0), host, sizeof(host), true);
             if (rc < 0) return rc;
             return raw_syscall2(__NR_truncate, reinterpret_cast<long>(host), a1);
@@ -494,7 +532,9 @@ long dispatch_syscall(ucontext_t* uc) {
 #endif
 #ifdef __NR_access
         case __NR_access: {
-            char host[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& host = scratch[0];
             int rc = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a0), host, sizeof(host), true);
             if (rc < 0) return rc;
             return raw_syscall3(__NR_faccessat, AT_FDCWD, reinterpret_cast<long>(host), a1);
@@ -511,7 +551,9 @@ long dispatch_syscall(ucontext_t* uc) {
 #endif
 #ifdef __NR_rmdir
         case __NR_rmdir: {
-            char host[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& host = scratch[0];
             int rc = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a0), host, sizeof(host), false);
             if (rc < 0) return rc;
             return raw_syscall3(__NR_unlinkat, AT_FDCWD, reinterpret_cast<long>(host), AT_REMOVEDIR);
@@ -519,7 +561,9 @@ long dispatch_syscall(ucontext_t* uc) {
 #endif
 #ifdef __NR_unlink
         case __NR_unlink: {
-            char host[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& host = scratch[0];
             int rc = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a0), host, sizeof(host), false);
             if (rc < 0) return rc;
             return raw_syscall3(__NR_unlinkat, AT_FDCWD, reinterpret_cast<long>(host), 0);
@@ -527,7 +571,10 @@ long dispatch_syscall(ucontext_t* uc) {
 #endif
 #ifdef __NR_rename
         case __NR_rename: {
-            char h1[kMaxPath], h2[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& h1 = scratch[0];
+            auto& h2 = scratch[1];
             int rc1 = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a0), h1, sizeof(h1), false);
             if (rc1 < 0) return rc1;
             int rc2 = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a1), h2, sizeof(h2), false);
@@ -537,7 +584,10 @@ long dispatch_syscall(ucontext_t* uc) {
 #endif
 #ifdef __NR_link
         case __NR_link: {
-            char h1[kMaxPath], h2[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& h1 = scratch[0];
+            auto& h2 = scratch[1];
             int rc1 = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a0), h1, sizeof(h1), false);
             if (rc1 < 0) return rc1;
             int rc2 = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a1), h2, sizeof(h2), false);
@@ -547,7 +597,9 @@ long dispatch_syscall(ucontext_t* uc) {
 #endif
 #ifdef __NR_symlink
         case __NR_symlink: {
-            char hlink[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& hlink = scratch[0];
             int rc = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a1), hlink, sizeof(hlink), false);
             if (rc < 0) return rc;
             return raw_syscall3(__NR_symlinkat, a0, AT_FDCWD, reinterpret_cast<long>(hlink));
@@ -683,7 +735,9 @@ long dispatch_syscall(ucontext_t* uc) {
         }
 #ifdef __NR_inotify_add_watch
         case __NR_inotify_add_watch: {
-            char host[kMaxPath];
+            PathScratch scratch;
+            if (!scratch) return -ENOMEM;
+            auto& host = scratch[0];
             int rc = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a1), host, sizeof(host),
                                   !(a2 & IN_DONT_FOLLOW));
             if (rc < 0) return rc;
