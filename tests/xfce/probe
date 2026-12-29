@@ -1,0 +1,19 @@
+#!/bin/sh
+# Runs only in the disposable Xfce test user's autostart directory.
+exec >/tmp/probe.log 2>&1
+set -ex
+test "$XDG_CURRENT_DESKTOP" = XFCE
+test "$XDG_SESSION_TYPE" = wayland
+for i in $(seq 1 60); do
+    if xfconf-query -c xfce4-panel -l | grep -q '^/panels'; then break; fi
+    sleep 1
+done
+xfconf-query -c xfce4-panel -l | grep -q '^/panels'
+xfconf-query -c xfce4-desktop -l
+echo ready > /tmp/xfce-ready
+while [ ! -f /tmp/show-files ]; do sleep 1; done
+thunar /root &
+while [ ! -f /tmp/show-term ]; do sleep 1; done
+xfce4-terminal --disable-server -x /bin/bash -c 'cat /etc/debian_version; touch /tmp/term-ready; exec /bin/bash' &
+while [ ! -f /tmp/show-web ]; do sleep 1; done
+exec firefox-esr --no-remote https://www.debian.org/

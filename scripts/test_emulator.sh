@@ -7,6 +7,7 @@ SDK="$ANDROID_HOME"
 export PATH="$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH"
 export ANDROID_SERIAL=emulator-5564
 export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+xfce="${PLX_TEST_XFCE:-false}"
 work="$RUNNER_TEMP/plx-emulator"
 mkdir -p "$ANDROID_AVD_HOME" "$work"
 id=com.pocketlinux.app.test
@@ -16,12 +17,15 @@ sdkmanager "ndk;29.0.14206865" "platforms;android-36" "build-tools;35.0.0" "plat
 echo no | avdmanager create avd -n plx -k "$image" -d pixel_6
 adb start-server
 emulator -avd plx -port 5564 -no-window -no-audio -no-snapshot -no-boot-anim \
-  -gpu swiftshader_indirect -memory 3072 -cores 2 >"$work/avd.log" 2>&1 &
+  -gpu swiftshader_indirect -memory 3072 -cores 2 -partition-size 11000 >"$work/avd.log" 2>&1 &
 emu=$!
 cleanup() {
   result=$?
   if [[ "$result" != 0 ]]; then
     tail -25 "$work/avd.log"
+    if [[ "$xfce" == true ]]; then
+      timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/probe.log | tail -35 || true
+    fi
     timeout 10 adb shell run-as "$id" cat files/pocketlinux.log || true
     timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/waybar.log || true
     for app in menu files wallpaper; do
@@ -40,20 +44,35 @@ keytool -genkeypair -keystore "$POCKETLINUX_KEYSTORE" -alias emitter -keyalg RSA
   -storepass android -keypass android -validity 10 -dname "CN=Emulator Test"
 scripts/build_apk.sh --emulator
 
-# Use Debian's matching userspace and the desktop files from the same
-# PocketLinux image as the native ARM64 test. No host paths in the guest.
-docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive debian:trixie-slim \
-  sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends \
-    labwc waybar foot dbus-x11 dbus-daemon dbus-bin fonts-dejavu-core xkb-data xwayland \
-    adwaita-icon-theme wlr-randr curl ca-certificates fuzzel pcmanfm && apt-get clean && rm -f /etc/apt/sources.list.d/debian.sources' > "$work/packages.log"
-curl -fsSL --retry 3 https://github.com/GHDD02/PocketLinux/releases/download/v0.4.0/debian13-arm64-labwc.tar.zst \
-  -o "$work/arm64.tar.zst"
-echo "2960dc06fdbc88f596c8c41a740d4af936c10f7764b6d07e1d86ae220eb1fea1  $work/arm64.tar.zst" | sha256sum -c
-mkdir -p "$work/config"
-tar --zstd -xf "$work/arm64.tar.zst" -C "$work/config" --wildcards \
-  '*usr/local/bin/pocketlinux-session' '*etc/xdg/labwc/*' '*etc/xdg/waybar/*' \
-  '*etc/apt/sources.list' '*etc/apt/apt.conf.d/99pocketlinux'
-docker cp "$work/config/." plx-test-image:/
+if [[ "$xfce" == true ]]; then
+  docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive \
+    -v "$PWD/desktop/xfce:/profile:ro" -v "$PWD/tests/xfce:/test:ro" debian:trixie-slim \
+    sh -ec 'apt-get update -qq
+      xargs apt-get install -y --no-install-recommends < /profile/packages
+      echo "ru_RU.UTF-8 UTF-8" > /etc/locale.gen
+      locale-gen
+      echo KEYMAP=us > /etc/vconsole.conf
+      install -Dm755 /profile/pocketlinux-session /usr/local/bin/pocketlinux-session
+      install -Dm644 /test/probe.desktop /root/.config/autostart/probe.desktop
+      cp /test/probe /tmp/probe
+      rm -f /etc/machine-id
+      apt-get clean' > "$work/packages.log"
+else
+  # Use Debian's matching userspace and the desktop files from the same
+  # PocketLinux image as the native ARM64 test. No host paths in the guest.
+  docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive debian:trixie-slim \
+    sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends \
+      labwc waybar foot dbus-x11 dbus-daemon dbus-bin fonts-dejavu-core xkb-data xwayland \
+      adwaita-icon-theme wlr-randr curl ca-certificates fuzzel pcmanfm && apt-get clean && rm -f /etc/apt/sources.list.d/debian.sources' > "$work/packages.log"
+  curl -fsSL --retry 3 https://github.com/GHDD02/PocketLinux/releases/download/v0.4.0/debian13-arm64-labwc.tar.zst \
+    -o "$work/arm64.tar.zst"
+  echo "2960dc06fdbc88f596c8c41a740d4af936c10f7764b6d07e1d86ae220eb1fea1  $work/arm64.tar.zst" | sha256sum -c
+  mkdir -p "$work/config"
+  tar --zstd -xf "$work/arm64.tar.zst" -C "$work/config" --wildcards \
+    '*usr/local/bin/pocketlinux-session' '*etc/xdg/labwc/*' '*etc/xdg/waybar/*' \
+    '*etc/apt/sources.list' '*etc/apt/apt.conf.d/99pocketlinux'
+  docker cp "$work/config/." plx-test-image:/
+fi
 docker export plx-test-image | zstd -1 -T2 -o "$work/root.tar.zst"
 
 timeout 120 adb wait-for-device
@@ -109,6 +128,10 @@ PY
   adb shell input tap "$x" "$y"
   sleep 1
 done
+if [[ "$xfce" == true ]]; then
+  source tests/xfce/emulator.sh
+  exit 0
+fi
 adb exec-out screencap -p > "$work/frame.png"
 adb shell run-as "$id" cat files/pocketlinux.log | grep 'the desktop is seen'
 /usr/bin/python3 - "$work/frame.png" <<'PY'
