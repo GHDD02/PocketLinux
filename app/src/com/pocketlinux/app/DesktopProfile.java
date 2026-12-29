@@ -37,13 +37,25 @@ final class DesktopProfile {
         seed(config, "helpers.rc", source);
         seed(xfconf, "xfce4-desktop.xml", source);
         Path runtime = directory(directory(directory(root, "run"), "pocket"), "xfce");
-        seed(runtime, "swaybg", source);
-        Path client = runtime.resolve("swaybg");
-        if (!Files.isRegularFile(client, LinkOption.NOFOLLOW_LINKS)
-                || !client.toFile().setExecutable(true, true))
-            throw new IOException("could not prepare Wayland wallpaper");
+        seedExecutable(runtime, "swaybg", source);
+        Path local = directory(directory(root, "usr"), "local");
+        seedExecutable(directory(local, "bin"), "libreoffice", source);
         seed(runtime, "background", source);
         seed(directory(directory(home, ".config"), "autostart"), "xfce-wallpaper.desktop", source);
+    }
+
+    private static void seedExecutable(Path dir, String name, Source source) throws IOException {
+        Path dest = dir.resolve(name);
+        if (!Files.notExists(dest, LinkOption.NOFOLLOW_LINKS)) return;
+        Path tmp = Files.createTempFile(dir, ".xfce-", null);
+        try (InputStream in = source.open("xfce/" + name)) {
+            Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+            if (!tmp.toFile().setExecutable(true, true))
+                throw new IOException("could not prepare " + name);
+            Files.move(tmp, dest);
+        } finally {
+            Files.deleteIfExists(tmp);
+        }
     }
 
     private static void seed(Path dir, String name, Source source) throws IOException {

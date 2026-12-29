@@ -1,0 +1,15 @@
+#!/bin/sh
+# Android can withhold /proc/version even when procfs is mounted. On
+# those devices run the packaged office executable without oosplash.
+if [ -r /proc/version ]; then
+    exec /usr/bin/libreoffice "$@"
+fi
+export SAL_ENABLE_FILE_LOCKING=1
+office=/usr/lib/libreoffice/program/soffice.bin
+"$office" "$@"
+result=$?
+# A newly created LibreOffice profile requests a normal restart.
+if [ "$result" = 81 ]; then
+    exec "$office" "$@"
+fi
+exit "$result"

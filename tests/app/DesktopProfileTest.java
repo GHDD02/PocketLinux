@@ -49,6 +49,11 @@ public final class DesktopProfileTest {
         assert Files.readString(background).equals("personal");
         assert Files.notExists(xfce.resolve("run/pocket/desktop"));
         assert Files.isExecutable(xfce.resolve("run/pocket/xfce/swaybg"));
+        var writer = xfce.resolve("usr/local/bin/libreoffice");
+        assert Files.isExecutable(writer);
+        Files.writeString(writer, "user launcher");
+        DesktopProfile.installXfce(xfce, assets);
+        assert Files.readString(writer).equals("user launcher");
         assert Files.isRegularFile(xfce.resolve("root/.config/autostart/xfce-wallpaper.desktop"));
         System.out.println("DesktopProfileTest PASS");
     }

@@ -26,4 +26,6 @@ while [ ! -f /tmp/show-web ]; do sleep 1; done
 curl -fsSL --max-time 30 https://www.debian.org/ -o /tmp/debian.html && grep -iq '<title>Debian' /tmp/debian.html && touch /tmp/https-ready &
 xfce4-mime-helper --launch WebBrowser https://www.debian.org/
 while [ ! -f /tmp/show-office ]; do sleep 1; done
+command -v libreoffice
+if [ -r /proc/version ]; then echo "oosplash"; else echo "direct LibreOffice"; fi
 libreoffice --writer --norestore --nologo > /tmp/office.log 2>&1 || echo "Writer exit status $?" >> /tmp/office.log
