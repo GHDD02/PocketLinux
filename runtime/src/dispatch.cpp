@@ -412,8 +412,7 @@ long dispatch_syscall(ucontext_t* uc) {
             if (rc1 < 0) return rc1;
             int rc2 = resolve_path(static_cast<int>(a2), reinterpret_cast<const char*>(a3), h2, sizeof(h2), false);
             if (rc2 < 0) return rc2;
-            return raw_syscall5(__NR_linkat, AT_FDCWD, reinterpret_cast<long>(h1),
-                                AT_FDCWD, reinterpret_cast<long>(h2), a4);
+            return link_or_backup(h1, h2, a4);
         }
         case __NR_symlinkat: {
             // Do NOT rewrite target (a0) — symlinks store virtual guest paths!
@@ -543,7 +542,7 @@ long dispatch_syscall(ucontext_t* uc) {
             if (rc1 < 0) return rc1;
             int rc2 = resolve_path(AT_FDCWD, reinterpret_cast<const char*>(a1), h2, sizeof(h2), false);
             if (rc2 < 0) return rc2;
-            return raw_syscall5(__NR_linkat, AT_FDCWD, reinterpret_cast<long>(h1), AT_FDCWD, reinterpret_cast<long>(h2), 0);
+            return link_or_backup(h1, h2, 0);
         }
 #endif
 #ifdef __NR_symlink

@@ -37,7 +37,8 @@ if [[ "$arch" == arm64 && -f "$RFS.importing/usr/local/bin/pocketlinux-session" 
 else
   mv "$RFS.importing" "$RFS"
 fi
-"$BUILD/pocketlinux" --root "$RFS" -- /bin/bash -eu -s -- "$arch" <<'GUEST'
+gcc -Wall -O2 "$ROOT/tests/debian/no_hardlinks.c" -o "$WORK/no-hardlinks"
+"$WORK/no-hardlinks" "$BUILD/pocketlinux" --root "$RFS" -- /bin/bash -eu -s -- "$arch" <<'GUEST'
 . /etc/os-release
 test "$ID" = debian
 test "$VERSION_ID" = 13
@@ -72,6 +73,7 @@ cat /usr/share/plx-smoke/current
 COMMAND
 chmod 0755 pkg/usr/bin/plx-smoke
 touch sources.list
+if ln sources.list duplicate 2>/dev/null; then echo "unexpected hard link"; exit 1; fi
 chmod 755 pkg/DEBIAN
 apt_local() {
   apt-get -o APT::Sandbox::User=root -o Dpkg::Use-Pty=0 \
@@ -88,6 +90,8 @@ CONTROL
   echo "$version" >pkg/usr/share/plx-smoke/version
   dpkg-deb --build --root-owner-group pkg "$dir/test-$version.deb"
   apt_local install "$dir/test-$version.deb"
+  test -s /var/lib/dpkg/status-old
+  grep -qx 'Package: dpkg' /var/lib/dpkg/status-old
   test "$(dpkg-query -W -f='${Version}' plx-smoke)" = "$version"
   test "$(cat /usr/share/plx-smoke/version)" = "$version"
   test "$(cat /var/lib/plx-smoke-installed)" = "$version"

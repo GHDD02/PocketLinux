@@ -16,6 +16,8 @@ struct PlxStatXattr {
     uint32_t mode;
 };
 
+long link_or_backup(const char* from, const char* to, int flags);
+
 // These take resolved, private rootfs paths only.
 long fakeroot_open(const char* host, int flags, uint32_t mode);
 long fakeroot_mkdir(const char* host, uint32_t mode);

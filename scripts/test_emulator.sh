@@ -131,7 +131,21 @@ echo "ANDROID_DESKTOP_PASS"
 adb shell input tap 100 1034
 sleep 2
 adb exec-out screencap -p > "$work/menu.png"
-# Switch directly so the launcher must relinquish keyboard focus.
+# Dismiss via the wallpaper, then switch directly from a reopened menu.
+adb shell input tap 1870 650
+sleep 1
+adb exec-out screencap -p > "$work/desktop.png"
+/usr/bin/python3 - "$work/desktop.png" <<'PYTHON'
+from PIL import Image
+import sys
+desk = Image.open(sys.argv[1]).convert("RGB")
+# Neither the search window nor Labwc's alternate context menu should be left open.
+area = desk.crop((0, 0, desk.width, 975))
+assert sum(n for n, rgb in area.getcolors(area.width * area.height)
+           if min(rgb) > 243 or rgb == (16, 30, 50)) < 8000, "menu stayed on screen"
+PYTHON
+adb shell input tap 100 1034
+sleep 1
 adb shell input tap 290 1034
 sleep 4
 adb exec-out screencap -p > "$work/files.png"
@@ -155,12 +169,22 @@ done
 sleep 12
 adb exec-out screencap -p > "$work/browser.png"
 adb shell "run-as $id sh -c 'test -s files/rootfs/usr/bin/netsurf-gtk'"
+# An unpacked binary can exist after a failed dpkg transaction.
+check_install() {
+  adb exec-out run-as "$id" cat files/rootfs/var/lib/dpkg/status | awk '
+    /^Package: / {browser = ($2 == "netsurf-gtk")}
+    browser && /^Status: install ok installed$/ {ok = 1}
+    END {exit !ok}'
+}
+check_install
+adb shell "run-as $id sh -c 'test -s files/rootfs/var/lib/dpkg/status-old'"
 echo ANDROID_APT_BROWSER_PASS
 # Pixel deltas alone also pass when a tooltip disappears or when the
 # launcher obscures an error page. Verify the app and actual page content.
 for scene in menu files terminal install browser; do
   OMP_THREAD_LIMIT=1 tesseract "$work/$scene.png" "$work/$scene" -l eng --psm 11 2>/dev/null
   head -c 800 "$work/$scene.txt"
+  echo
 done
 grep -Eiq 'PCMan|Foot Client|Foot Server' "$work/menu.txt"
 grep -Eiq 'Places|Bookmarks|Free space' "$work/files.txt"
@@ -178,3 +202,5 @@ adb shell am force-stop "$id"
 timeout 130 adb shell am instrument -w "$id/com.pocketlinux.app.RestartTest" | tee "$work/restart.log"
 grep -q 'download=ANDROID_DEBIAN_HTTPS_PASS' "$work/restart.log"
 grep -q 'result=ANDROID_RESTART_PASS' "$work/restart.log"
+check_install
+echo ANDROID_BROWSER_PERSISTENCE_PASS

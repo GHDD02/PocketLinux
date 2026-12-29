@@ -424,6 +424,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
                 v.setSystemGestureExclusionRects(java.util.Collections.singletonList(new android.graphics.Rect(0, 0, right - l, b - t))));
         quietHandle();
         panel.onTouched(() -> {
+            if (hint != null) hint.setVisibility(View.GONE);
             if (bar.getVisibility() == View.VISIBLE) barLeft = SystemClock.uptimeMillis();
             showBar(false);
         });

@@ -2,6 +2,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <linux/fs.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 
@@ -148,6 +149,61 @@ long list_guest_xattrs(long nr, long target, char* out, size_t capacity) {
 }
 
 }  // namespace
+
+// Some Android app data filesystems disallow hard links. dpkg uses
+// links as snapshots just before replacing a file. Only in those cases
+// can a copy preserve rollback semantics. Never emulate ordinary links.
+long link_or_backup(const char* from, const char* to, int flags) {
+    long rc = raw_syscall5(__NR_linkat, AT_FDCWD, reinterpret_cast<long>(from),
+                           AT_FDCWD, reinterpret_cast<long>(to), flags);
+    if ((rc != -EACCES && rc != -EPERM) || flags || !g_state.fakeroot ||
+        rt_strcmp(g_state.exe_vpath, "/usr/bin/dpkg") ||
+        !is_inside_rootfs(from) || !is_inside_rootfs(to)) return rc;
+    size_t n = rt_strlen(from);
+    if (rt_strncmp(from, to, n)) return rc;
+    const char* suffix = to + n;
+    bool db = !rt_strncmp(from + g_state.rootfs_len, "/var/lib/dpkg/", 14) &&
+              !rt_strcmp(suffix, "-old");
+    if (!db && rt_strcmp(suffix, ".dpkg-tmp") && rt_strcmp(suffix, ".dpkg-old")) return rc;
+
+    char tmp[kMaxPath], tid[24];
+    rt_u64_to_dec(raw_syscall0(__NR_gettid), tid, sizeof(tid));
+    if (!rt_str_copy(tmp, sizeof(tmp), to) || !rt_str_append(tmp, sizeof(tmp), ".plx-") ||
+        !rt_str_append(tmp, sizeof(tmp), tid)) return -ENAMETOOLONG;
+    long in = raw_syscall4(__NR_openat, AT_FDCWD, reinterpret_cast<long>(from),
+                           O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW, 0);
+    if (in < 0) return in;
+    KernelStat st{};
+    if (!get_base_stat(nullptr, in, false, st) || !S_ISREG(st.st_mode)) {
+        raw_syscall1(__NR_close, in);
+        return rc;
+    }
+    long out = raw_syscall4(__NR_openat, AT_FDCWD, reinterpret_cast<long>(tmp),
+                            O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (out < 0) {
+        raw_syscall1(__NR_close, in);
+        return out;
+    }
+    rc = 0;
+    for (long left = st.st_size; left > 0;) {
+        long sent = raw_syscall4(__NR_sendfile, out, in, 0, left);
+        if (sent == -EINTR) continue;
+        if (sent <= 0) { rc = sent ? sent : -EIO; break; }
+        left -= sent;
+    }
+    PlxStatXattr metadata{};
+    if (!rc && read_xattr(nullptr, in, false, metadata))
+        rc = write_xattr(nullptr, out, false, metadata);
+    if (!rc) rc = raw_syscall2(__NR_fchmod, out, safe_host_mode(st.st_mode, st.st_mode));
+    if (!rc) rc = raw_syscall1(__NR_fsync, out);
+    raw_syscall1(__NR_close, in);
+    long closed = raw_syscall1(__NR_close, out);
+    if (!rc) rc = closed;
+    if (!rc) rc = raw_syscall5(__NR_renameat2, AT_FDCWD, reinterpret_cast<long>(tmp),
+                                AT_FDCWD, reinterpret_cast<long>(to), RENAME_NOREPLACE);
+    if (rc) raw_syscall3(__NR_unlinkat, AT_FDCWD, reinterpret_cast<long>(tmp), 0);
+    return rc;
+}
 
 long sys_xattr(long nr, long target, long arg1, long arg2, long arg3, long arg4) {
     bool by_fd = nr == __NR_fsetxattr || nr == __NR_fgetxattr ||

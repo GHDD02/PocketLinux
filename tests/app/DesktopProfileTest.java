@@ -9,11 +9,13 @@ public final class DesktopProfileTest {
         var root = Files.createTempDirectory("profile");
         var custom = Files.createDirectories(root.resolve("root/.config/labwc")).resolve("autostart");
         Files.writeString(custom, "personal");
+        var bindings = Files.writeString(custom.resolveSibling("rc.xml"), "user settings");
         DesktopProfile.Source assets = file -> new ByteArrayInputStream(file.getBytes());
         DesktopProfile.install(root, assets, 1);
         var ui = root.resolve("run/pocket/desktop");
         assert Files.isExecutable(ui.resolve("swaybg"));
         assert Files.isExecutable(ui.resolve("labwc/autostart"));
+        assert Files.readString(ui.resolve("labwc/rc.xml")).equals("desktop/labwc/rc.xml");
         DesktopProfile.install(root, file -> {throw new AssertionError("unnecessary copy");}, 1);
         try {
             DesktopProfile.install(root, file -> { throw new IOException("interrupted"); }, 2);
@@ -26,6 +28,7 @@ public final class DesktopProfileTest {
         Files.createSymbolicLink(ui.resolve("labwc/autostart"), custom);
         DesktopProfile.install(root, assets, 2);
         assert Files.readString(custom).equals("personal");
+        assert Files.readString(bindings).equals("user settings");
         assert !Files.isSymbolicLink(ui.resolve("labwc/autostart"));
         var unsafe = Files.createTempDirectory("profile-link");
         Files.createSymbolicLink(unsafe.resolve("run"), root);

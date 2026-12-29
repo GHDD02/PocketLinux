@@ -15,7 +15,7 @@ final class DesktopProfile {
 
     private static final String[] ASSETS = {
             "horizon.png", "launcher", "browser", "swaybg", "swaybg-copyright", "waybar/config.jsonc",
-            "waybar/config-ru.jsonc", "waybar/style.css", "labwc/autostart"
+            "waybar/config-ru.jsonc", "waybar/style.css", "labwc/autostart", "labwc/rc.xml"
     };
 
     private static Path directory(Path parent, String name) throws IOException {

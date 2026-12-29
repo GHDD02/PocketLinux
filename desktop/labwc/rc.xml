@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<labwc_config>
+  <core>
+    <decoration>server</decoration>
+    <gap>0</gap>
+  </core>
+  <keyboard><default/></keyboard>
+  <mouse>
+    <default/>
+    <!-- A touch on the wallpaper dismisses the launcher. Keep right click for the root menu. -->
+    <context name="Root">
+      <mousebind button="Left" action="Press"><action name="Unfocus"/></mousebind>
+    </context>
+  </mouse>
+</labwc_config>

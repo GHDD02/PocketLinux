@@ -22,7 +22,7 @@ dpkg-deb -x "$cache/$pkg" "$work/deb"
 cp "$work/deb/usr/bin/swaybg" "$out/"
 cp "$work/deb/usr/share/doc/swaybg/copyright" "$out/swaybg-copyright"
 cp "$src/horizon.png" "$src/browser" "$src/launcher" "$out/"
-cp "$src/labwc/autostart" "$out/labwc/"
+cp "$src/labwc/autostart" "$src/labwc/rc.xml" "$out/labwc/"
 cp "$src/waybar/"* "$out/waybar/"
 sed -e 's/"Web"/"Браузер"/' -e 's/☰   Apps/☰   Меню/' -e 's/"Files"/"Файлы"/' -e 's/›_  Terminal/›_  Терминал/' \
     "$src/waybar/config.jsonc" > "$out/waybar/config-ru.jsonc"
