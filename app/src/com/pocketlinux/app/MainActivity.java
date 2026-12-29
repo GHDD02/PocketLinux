@@ -128,7 +128,7 @@ public final class MainActivity extends PanelActivity {
             showHint();
             SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
             String told = Gpu.name();
-            if (Gpu.fits() || told.equals(prefs.getString("told of gpu", null))) {
+            if (isXfce() || Gpu.fits() || told.equals(prefs.getString("told of gpu", null))) {
                 Updates.look(this);
                 return;
             }
@@ -210,12 +210,18 @@ public final class MainActivity extends PanelActivity {
                 .setNegativeButton(R.string.cancel, null).show();
     }
 
-    /** Reinstall allows the user to go back to the current desktop before extraction. */
+    private boolean isXfce() {
+        return Releases.XFCE_ID.equals(getPackageName());
+    }
+
     private void showSetup(boolean reimport, boolean again) {
         setup = new Setup(this, session.kernel, () -> {
             setup = null;
             showDesktop();
-            if (!Older.mayUseFiles(this)) askForStorage();
+            if (isXfce()) {
+                start = new StartView(this);
+                addContentView(start, new ViewGroup.LayoutParams(-1, -1));
+            } else if (!Older.mayUseFiles(this)) askForStorage();
         }, !again ? null : () -> {
             setup = null;
             showDesktop();
@@ -338,7 +344,7 @@ public final class MainActivity extends PanelActivity {
         if (session.link().frame() != null) panel.show(session.link().frame());
         if (hasWindowFocus()) session.link().focus();
         if (program != null) session.link().start(program);
-        askForNotifications();
+        if (!isXfce()) askForNotifications();
         return true;
     }
 

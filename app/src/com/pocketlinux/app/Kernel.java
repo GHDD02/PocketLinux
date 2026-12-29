@@ -38,7 +38,9 @@ final class Kernel {
 
     Kernel(Context ctx) {
         this.ctx = ctx.getApplicationContext();
-        rootfs = new Rootfs(this.ctx.getFilesDir());
+        ApplicationInfo info = this.ctx.getApplicationInfo();
+        rootfs = new Rootfs(this.ctx.getFilesDir(), (info.flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                && info.nativeLibraryDir.endsWith("/x86_64"));
     }
 
     File binary() {
@@ -206,6 +208,7 @@ final class Kernel {
                 cmd.add("--desktop-language");
                 cmd.add(ctx.getResources().getConfiguration().getLocales().get(0).getLanguage());
             } catch (IOException e) {
+                if (Releases.XFCE_ID.equals(ctx.getPackageName())) throw e;
                 note("desktop profile unavailable, using Debian defaults: " + e);
             }
         }

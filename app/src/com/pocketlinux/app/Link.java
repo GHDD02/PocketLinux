@@ -321,9 +321,18 @@ final class Link {
         }
     }
 
-    private boolean hostReady, ready;
+    private volatile boolean hostReady, content;
+    private boolean ready;
+    private boolean sessionReady = true;
+
+    // Set before connecting. A single changed pixel is not proof of an Xfce login.
+    void requireSession() { sessionReady = false; }
+
+    synchronized void confirmSession() {
+        sessionReady = true;
+        notifyReady();
+    }
     private int firstColor = -1;
-    private boolean content;
 
     // Labwc may commit a solid background before Waybar draws at the bottom.
     // Look at all dirty regions, including ones outside the middle of the screen.
@@ -339,8 +348,8 @@ final class Link {
         }
     }
 
-    private void notifyReady() {
-        if (!ready && hostReady && content && sessionRun.active()) {
+    private synchronized void notifyReady() {
+        if (!ready && sessionReady && hostReady && content && sessionRun.active()) {
             ready = true;
             listener.onShell();
         }

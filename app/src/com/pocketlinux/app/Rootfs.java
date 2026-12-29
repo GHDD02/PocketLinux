@@ -16,7 +16,14 @@ final class Rootfs {
     final File live, staging;
     private final File old, retired;
 
+    private final boolean x86Test;
+
     Rootfs(File files) {
+        this(files, false);
+    }
+
+    Rootfs(File files, boolean x86Test) {
+        this.x86Test = x86Test;
         live = new File(files, "rootfs");
         staging = new File(files, "rootfs.importing");
         old = new File(files, "rootfs.old");
@@ -51,15 +58,15 @@ final class Rootfs {
         if (!Files.isDirectory(staging.toPath(), LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Invalid " + staging);
         required("usr/local/bin/pocketlinux-session");
-        required("lib/ld-linux-aarch64.so.1");
+        required(x86Test ? "usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2" : "lib/ld-linux-aarch64.so.1");
         byte[] header = new byte[20];
         try (DataInputStream in = new DataInputStream(Files.newInputStream(required("bin/sh").toPath()))) {
             in.readFully(header);
         }
-        // ELF64, little endian, EM_AARCH64.
+        // ELF64, little endian. Only the x86_64 emulator accepts EM_X86_64.
         if (header[0] != 0x7f || header[1] != 'E' || header[2] != 'L' || header[3] != 'F'
-                || header[4] != 2 || header[5] != 1 || (header[18] & 255) != 183 || header[19] != 0)
-            throw new IOException("Expected ARM64 ELF /bin/sh");
+                || header[4] != 2 || header[5] != 1 || (header[18] & 255) != (x86Test ? 62 : 183) || header[19] != 0)
+            throw new IOException("Wrong architecture for ELF /bin/sh");
     }
 
     synchronized void replace() throws IOException {

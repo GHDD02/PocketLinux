@@ -9,6 +9,8 @@ adb exec-out screencap -p > "$work/desktop.png"
 guest cat files/rootfs/tmp/probe.log
 guest cat files/rootfs/tmp/xfce-ready | grep ready
 adb shell dumpsys activity services "$id" | grep 'isForeground=true'
+guest cat files/pocketlinux.log | grep 'the desktop is seen'
+guest ls files/rootfs/run/pocket/xfce/session-ready
 echo XFCE_AUTOSTART_PASS
 for app in files term web office; do
     guest touch "files/rootfs/tmp/show-$app"
@@ -34,3 +36,31 @@ for app in ['files', 'term', 'web', 'office']:
     prev = frame
 PY
 echo XFCE_ANDROID_DESKTOP_PASS
+
+
+# Cold starts with the HTTP server stopped. Make sure a previous ready flag
+# cannot conceal a failed startup, and that personal files survive.
+guest touch files/rootfs/root/kept
+adb shell input keyevent KEYCODE_HOME
+sleep 2
+adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity"
+sleep 2
+guest ls files/rootfs/root/kept
+echo ANDROID_BACKGROUND_RETURN_PASS
+for attempt in {2..20}; do
+    adb shell am force-stop "$id"
+    for marker in show-files show-term show-web show-office xfce-ready; do
+        guest mv "files/rootfs/tmp/$marker" "files/$marker.prev" 2>/dev/null || true
+    done
+    guest mv files/pocketlinux.log files/pocketlinux.prev
+    adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off >/dev/null
+    for i in {1..40}; do
+        if guest cat files/pocketlinux.log 2>/dev/null | grep -q 'the desktop is seen'; then break; fi
+        sleep 1
+    done
+    guest cat files/pocketlinux.log | grep 'the desktop is seen'
+    guest ls files/rootfs/root/kept files/rootfs/run/pocket/xfce/session-ready
+    echo XFCE_COLD_START_PASS "$attempt"
+done
+sleep 5
+adb exec-out screencap -p > "$work/restarted.png"

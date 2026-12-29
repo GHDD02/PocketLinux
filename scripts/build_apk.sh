@@ -41,10 +41,21 @@ if [[ "$ID" == com.pocketlinux.app.test ]]; then
   sed -i.bak 's|android:label="@string/app_name"|android:label="PocketLinux Test"|' "$OUT/AndroidManifest.xml"
   rm "$OUT/AndroidManifest.xml.bak"
 elif [[ "$ID" == com.pocketlinux.app.xfce ]]; then
-  [[ "${POCKETLINUX_XFCE_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || { echo "Expected verified POCKETLINUX_XFCE_SHA256"; exit 1; }
+  if [[ "$ABI" == x86_64 ]]; then
+    url="http://127.0.0.1:17891/root.tar.zst"
+    bytes="${POCKETLINUX_XFCE_SIZE:?}"
+    sha="${POCKETLINUX_XFCE_SHA256:?}"
+  else
+    url=https://github.com/GHDD02/PocketLinux/releases/download/xfce-0.5.0-rc1/debian13-arm64-xfce.tar.zst
+    bytes=916266446
+    sha=466e511c377cb232e9fc269c1728fb9355ad1e53d8ee9df880c514198031c942
+    [[ "${POCKETLINUX_XFCE_SHA256:-$sha}" == "$sha" ]] || { echo 'Wrong Xfce image for this APK'; exit 1; }
+  fi
+  [[ "$sha" =~ ^[0-9a-f]{64}$ && "$bytes" =~ ^[0-9]+$ ]]
+  sed -i 's/versionCode="4"/versionCode="5"/;s/versionName="0.4.0"/versionName="0.5.0-rc1"/' "$OUT/AndroidManifest.xml"
   cp -R "$ROOT/desktop/xfce/defaults" "$OUT/apk/assets/xfce"
   "$ROOT/scripts/desktop_assets.sh" "$OUT/apk/assets/xfce" "$ABI" --background-only
-  printf '%s\n' "$POCKETLINUX_XFCE_SHA256" > "$OUT/apk/assets/xfce.sha256"
+  printf '%s\n' "$sha" "$bytes" "$url" > "$OUT/apk/assets/xfce.sha256"
   sed -i 's|android:label="@string/app_name"|android:label="PocketLinux Xfce"|' "$OUT/AndroidManifest.xml"
 fi
 EXTRA_TESTS=()

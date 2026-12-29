@@ -23,6 +23,8 @@ cleanup() {
   result=$?
   if [[ "$result" != 0 ]]; then
     tail -25 "$work/avd.log"
+    adb exec-out screencap -p > "$work/failure.png" || true
+    if [[ -f "$work/http.log" ]]; then cat "$work/http.log"; fi
     if [[ "$xfce" == true ]]; then
       {
         timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/probe.log | tail -45 || true
@@ -80,7 +82,7 @@ fi
 docker export plx-test-image | zstd -1 -T2 -o "$work/root.tar.zst"
 
 archive_sha="$(sha256sum "$work/root.tar.zst" | cut -d' ' -f1)"
-POCKETLINUX_XFCE_SHA256="$archive_sha" scripts/build_apk.sh --emulator
+POCKETLINUX_XFCE_SIZE="$(stat -c %s "$work/root.tar.zst")" POCKETLINUX_XFCE_SHA256="$archive_sha" scripts/build_apk.sh --emulator
 timeout 120 adb wait-for-device
 timeout 150 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
 adb shell getprop ro.build.version.release
@@ -95,15 +97,21 @@ adb shell cmd locale set-app-locales "$id" --user 0 --locales ru-RU
 base="$(adb shell pm path "$id" | tr -d '\r' | sed -n 's/^package:\(.*\)\/base.apk$/\1/p')"
 [[ -n "$base" ]]
 lib="$base/lib/x86_64"
-adb shell run-as "$id" mkdir -p files
-adb shell -T "run-as $id $lib/libplxsetup.so --extract - --sha256 $archive_sha --dest files/rootfs" < "$work/root.tar.zst" >"$work/extract.log"
-tail -3 "$work/extract.log"
+if [[ "$xfce" == true ]]; then
+  source tests/xfce/one-tap.sh
+else
+  adb shell run-as "$id" mkdir -p files
+  adb shell -T "run-as $id $lib/libplxsetup.so --extract - --sha256 $archive_sha --dest files/rootfs" < "$work/root.tar.zst" >"$work/extract.log"
+  tail -3 "$work/extract.log"
+fi
 # Isolate loader failures from any Android lifecycle or graphics issues.
 timeout 12 adb shell "run-as $id $lib/libpocketlinux.so -v --root files/rootfs -- /bin/sh -c 'exec /bin/true'" \
   >"$work/loader.log" 2>&1 || { tail -45 "$work/loader.log"; exit 1; }
 grep 'platform denied' "$work/loader.log" | sort | uniq -c || true
 echo ANDROID_SHELL_PASS
-adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off
+if [[ "$xfce" != true ]]; then
+  adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off
+fi
 for i in {1..35}; do
   if adb shell run-as "$id" cat files/pocketlinux.log | grep -Eq 'the desktop is seen|ended with'; then break; fi
   sleep 1

@@ -111,6 +111,10 @@ final class Session implements Link.Listener {
         }), 500));
         menuButton = 0;
         link = new Link(kernel.socket(), 0, shownWidth, shownHeight, this, run);
+        if (!terminal && Releases.XFCE_ID.equals(app.getPackageName())) {
+            link.requireSession();
+            waitForXfce(link, run, 0);
+        }
         link.connect();
         ++clipVersion;
         picture = null;
@@ -135,6 +139,16 @@ final class Session implements Link.Listener {
         }
         SessionService.start(app);
         told = look();
+    }
+
+    private void waitForXfce(Link source, SessionRun run, int attempts) {
+        if (link != source || !run.active()) return;
+        if (new java.io.File(kernel.root(), "run/pocket/xfce/session-ready").isFile()) {
+            Log.i(Kernel.TAG, "Xfce session, panel and desktop responded");
+            source.confirmSession();
+        } else if (attempts < 600) {
+            main.postDelayed(() -> waitForXfce(source, run, attempts + 1), 250);
+        }
     }
 
     /** What the shell is told, to start or later. */
