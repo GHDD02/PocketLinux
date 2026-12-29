@@ -4,9 +4,28 @@ image_server=$!
 adb reverse tcp:17891 tcp:17891
 adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off
 sleep 5
+# A cold AVD can display the system's own ANR dialog during boot.
+# Only wait for Android System UI. Never dismiss an app crash or app ANR.
+for try in 1 2 3; do
+    adb shell uiautomator dump /sdcard/window.xml
+    adb exec-out cat /sdcard/window.xml > "$work/setup.xml"
+    wait_button=$(python3 - "$work/setup.xml" <<'PYTHON'
+import re, sys, xml.etree.ElementTree as ET
+nodes = list(ET.parse(sys.argv[1]).iter("node"))
+if any(n.get("text") == "System UI isn't responding" for n in nodes):
+    for n in nodes:
+        if n.get("resource-id") == "android:id/aerr_wait" and n.get("text") == "Wait":
+            x,y,r,b = map(int,re.findall(r'\d+',n.get("bounds")))
+            print((x+r)//2, (y+b)//2)
+PYTHON
+    )
+    [[ -n "$wait_button" ]] || break
+    echo "Waiting for Android System UI after emulator boot"
+    read -r wx wy <<< "$wait_button"
+    adb shell input tap "$wx" "$wy"
+    sleep 5
+done
 adb exec-out screencap -p > "$work/setup.png"
-adb shell uiautomator dump /sdcard/window.xml
-adb exec-out cat /sdcard/window.xml > "$work/setup.xml"
 position="$(python3 - "$work/setup.xml" "$work/root.tar.zst" <<'PY'
 import os, re, sys, xml.etree.ElementTree as ET
 screen = open(sys.argv[1], encoding='utf-8').read()
