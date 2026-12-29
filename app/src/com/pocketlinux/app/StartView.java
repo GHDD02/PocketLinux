@@ -40,10 +40,12 @@ final class StartView extends View {
     private final boolean moves = ValueAnimator.areAnimatorsEnabled();
     private long since;        // when the first picture was drawn
     private boolean ready;
+    private final android.graphics.drawable.Drawable terminal;
     private float leaving = -1;  // since when, in seconds
 
     StartView(Context c) {
         super(c);
+        terminal = Releases.XFCE_ID.equals(c.getPackageName()) ? c.getDrawable(R.drawable.xfce_terminal) : null;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         skull.addArc(130, 98, 270, 238, 180, 180);
         skull.close();
@@ -64,7 +66,10 @@ final class StartView extends View {
 
     /** What is behind this can be seen; from any thread. */
     void ready() {
-        post(() -> ready = true);
+        post(() -> {
+            ready = true;
+            invalidate();
+        });
     }
 
     private static Shader down(float top, float bottom) {
@@ -105,7 +110,7 @@ final class StartView extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (e.getAction() == MotionEvent.ACTION_DOWN && leaving < 0) leaving = seconds();
+        if (terminal == null && e.getAction() == MotionEvent.ACTION_DOWN && leaving < 0) leaving = seconds();
         invalidate();
         return true;
     }
@@ -118,7 +123,7 @@ final class StartView extends View {
     protected void onDraw(Canvas canvas) {
         if (since == 0) since = SystemClock.uptimeMillis();
         float now = seconds();
-        if (leaving < 0 && ready && (now >= WHOLE || !moves)) leaving = now;
+        if (leaving < 0 && ready && (terminal != null || now >= WHOLE || !moves)) leaving = now;
         if (leaving >= 0) {
             setAlpha(1 - part(now, leaving, leaving + FADE));
             if (now >= leaving + FADE) {
@@ -127,6 +132,18 @@ final class StartView extends View {
                 });
                 return;
             }
+        }
+        if (terminal != null) {
+            canvas.drawColor(getContext().getColor(R.color.xfce_navy));
+            int x = getWidth() / 2, y = getHeight() / 2, r = Math.min(x, y) / 2;
+            terminal.setBounds(x - r, y - r, x + r, y + r);
+            terminal.draw(canvas);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setColor(0xFFFFFFFF);
+            paint.setTextSize(Math.min(r / 4f, 18 * getResources().getDisplayMetrics().density));
+            canvas.drawText(getContext().getString(R.string.xfce_starting), x, y + r, paint);
+            if (leaving >= 0) postInvalidateOnAnimation();
+            return;
         }
         canvas.drawPaint(back);
         // Debian may take its time: then the robot waves again now and then.

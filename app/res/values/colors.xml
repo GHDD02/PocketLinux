@@ -25,4 +25,5 @@
     <color name="dock_key">#FFFFFF</color>
     <color name="dock_wheel">#EEEEEE</color>
     <color name="dock_ridge">#99000000</color>
+    <color name="xfce_navy">#0B1C2D</color>
 </resources>

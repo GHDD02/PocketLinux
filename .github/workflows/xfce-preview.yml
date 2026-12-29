@@ -26,3 +26,31 @@ jobs:
           echo '466e511c377cb232e9fc269c1728fb9355ad1e53d8ee9df880c514198031c942  debian13-arm64-xfce.tar.zst' | sha256sum -c
           test "$(gh release view xfce-0.5.0-rc1 --json isDraft --jq .isDraft)" = true
           gh release upload xfce-0.5.0-rc1 debian13-arm64-xfce.tar.zst manifest.json packages.tsv
+  apk:
+    if: contains(github.event.head_commit.message, '[xfce-stage-apk]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Verify the offline-signed RC before attaching it to the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=xfce-0.5.0-rc1
+          test "$(gh release view "$tag" --json isDraft --jq .isDraft)" = true
+          apk=PocketLinux-Xfce-arm64.apk
+          gh api "repos/$GH_REPO/git/blobs/84b247fddbd1f220fd1ba60a67ad68f31cf3d400" --jq .content | base64 -d > "$apk"
+          echo "f1c392dbdd26410032573b6095ebaf515209e6e9548f6c08bc53afabf97cb9c6  $apk" > "$apk.sha256"
+          sha256sum -c "$apk.sha256"
+          bt="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$bt/apksigner" verify --print-certs "$apk" > signer.txt
+          grep -F 'certificate SHA-256 digest: 73c31a9c326febd04aa2cb2bf0b970f86c809c8bb839d87cf27f7bf3a62c66de' signer.txt
+          readarray -t image < <(unzip -p "$apk" assets/xfce.sha256)
+          meta=$(gh api "repos/$GH_REPO/releases/502412040" --jq '.assets[]|select(.name=="debian13-arm64-xfce.tar.zst")')
+          test "$(jq -r .digest <<< "$meta")" = "sha256:${image[0]}"
+          test "$(jq -r .size <<< "$meta")" = "${image[1]}"
+          test "${image[2]}" = "https://github.com/$GH_REPO/releases/download/$tag/debian13-arm64-xfce.tar.zst"
+          gh release upload "$tag" "$apk" "$apk.sha256"

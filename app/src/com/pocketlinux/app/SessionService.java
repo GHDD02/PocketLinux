@@ -60,7 +60,7 @@ public final class SessionService extends Service {
         lastWhat = what;
         if (!active) return;
         ctx.getSystemService(NotificationManager.class).notify(1,
-                atWork(ctx).setContentText(ctx.getString(what)).setProgress(100, percent, false).build());
+                atWork(ctx).setContentText(ctx.getString(what)).setProgress(100, Math.max(0, percent), percent < 0).build());
     }
 
     /** The end of the setup, for a user who is elsewhere. */

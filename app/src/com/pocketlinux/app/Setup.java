@@ -78,6 +78,13 @@ final class Setup {
 
         TextView title = new TextView(activity);
         title.setText(xfce ? "PocketLinux Xfce" : "PocketLinux");
+        if (xfce) {
+            android.graphics.drawable.Drawable icon = activity.getDrawable(R.drawable.ic_xfce);
+            icon.setBounds(0, 0, dp(40), dp(40));
+            title.setCompoundDrawablesRelative(icon, null, null, null);
+            title.setCompoundDrawablePadding(dp(12));
+            title.setGravity(Gravity.CENTER_VERTICAL);
+        }
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setTextColor(activity.getColor(R.color.ink));
@@ -139,6 +146,12 @@ final class Setup {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             activity.startActivityForResult(i, PICK);
         });
+        if (xfce) {
+            pickBtn.setText("Из файла");
+            pickBtn.setAllCaps(false);
+            pickBtn.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            pickBtn.setTextColor(activity.getColor(R.color.accent));
+        }
         buttons.addView(pickBtn);
 
         checkBtn = new Button(activity);
@@ -161,6 +174,11 @@ final class Setup {
 
         Button report = new Button(activity);
         report.setText("Отчёт");
+        if (xfce) {
+            report.setAllCaps(false);
+            report.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            report.setTextColor(activity.getColor(R.color.faint));
+        }
         report.setOnClickListener(v -> Report.show(activity));
         buttons.addView(report);
 
@@ -230,6 +248,7 @@ final class Setup {
         if (xfce) {
             root.setKeepScreenOn(on);
             downloadBtn.setVisibility(on ? View.GONE : View.VISIBLE);
+            pickBtn.setVisibility(on ? View.GONE : View.VISIBLE);
             if (on) progress.setProgress(0);
         }
         busy = on;
@@ -304,13 +323,14 @@ final class Setup {
                         if (!busy || aborted) return;
                         progress.setProgress(percent);
                         progressText.setText(stage + " · " + (got / 1000000) + " / " + (total / 1000000) + " МБ · " + percent + "%");
-                        SessionService.progress(activity, percent, R.string.work_title);
+                        SessionService.progress(activity, percent, R.string.xfce_download);
                     });
                 });
                 if (aborted) throw new IOException("cancelled");
                 main.post(() -> {
                     progress.setIndeterminate(true);
                     progressText.setText("Образ проверен. Распаковка Debian 13…");
+                    SessionService.progress(activity, -1, R.string.xfce_unpack);
                 });
                 runExtractSync(archive.getAbsolutePath(), null, source.sha);
             } catch (IOException | RuntimeException e) {
@@ -419,14 +439,10 @@ final class Setup {
 
     private void runExtractSync(String archiveArg, Uri streamUri, String sha256) {
         if (xfce) {
-            // Bind downloads, picker streams and ADB imports to this verified
-            // build, including the final streaming check during extraction.
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                    activity.getAssets().open("xfce.sha256"), StandardCharsets.US_ASCII))) {
-                sha256 = reader.readLine();
-                if (sha256 == null || !sha256.matches("[a-f0-9]{64}"))
-                    throw new IOException("Некорректная контрольная сумма образа Xfce");
-            } catch (IOException e) {
+            // Verify the same digest during extraction for downloads and offline imports.
+            try {
+                sha256 = descriptor().sha;
+            } catch (IOException | RuntimeException e) {
                 fail(e.getMessage());
                 return;
             }

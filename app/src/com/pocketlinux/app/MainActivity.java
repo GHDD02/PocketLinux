@@ -89,7 +89,7 @@ public final class MainActivity extends PanelActivity {
             kernel.killStrays();
             showSetup(reimport, false);
         }
-        if (fresh) {
+        if (fresh && (setup == null || !isXfce())) {
             StartView v = new StartView(this);
             addContentView(v, new ViewGroup.LayoutParams(-1, -1));
             if (setup != null) v.ready();

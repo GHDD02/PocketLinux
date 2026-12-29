@@ -13,4 +13,8 @@
         <item name="android:windowSplashScreenBackground">@color/start</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/nothing</item>
     </style>
+    <style name="Xfce" parent="App">
+        <item name="android:windowSplashScreenBackground">@color/xfce_navy</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/xfce_terminal</item>
+    </style>
 </resources>
