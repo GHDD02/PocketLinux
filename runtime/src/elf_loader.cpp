@@ -745,6 +745,8 @@ int load_and_exec(int dirfd,
 
     // Update virtual /proc/self/exe and thread/process comm name.
     rt_str_copy(g_state.exe_vpath, sizeof(g_state.exe_vpath), sc->main_vpath);
+    // Previous AF_UNIX connections must not identify a new program after exec.
+    if (uc) set_peer_image(raw_syscall0(__NR_getpid), nullptr);
     const char* base = rt_strrchr(sc->main_vpath, '/');
     base = base ? (base + 1) : sc->main_vpath;
     raw_syscall2(__NR_prctl, PR_SET_NAME, reinterpret_cast<long>(base));

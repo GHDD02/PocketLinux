@@ -1,4 +1,8 @@
 #define _GNU_SOURCE
+#include <assert.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <sys/wait.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -8,7 +12,44 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+// Model how KWin looks up the executable of a new Wayland client.
+static void check_peer(void) {
+    int server = socket(AF_UNIX, SOCK_STREAM, 0);
+    struct sockaddr_un addr = {.sun_family = AF_UNIX};
+    snprintf(addr.sun_path, sizeof(addr.sun_path), "/tmp/peer-%d", getpid());
+    assert(server >= 0 && !bind(server, (struct sockaddr*)&addr, sizeof(addr)));
+    assert(!listen(server, 1));
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (!pid) {
+        close(server);
+        int client = socket(AF_UNIX, SOCK_STREAM, 0);
+        assert(client >= 0 && !connect(client, (struct sockaddr*)&addr, sizeof(addr)));
+        char c;
+        assert(read(client, &c, 1) == 0);
+        _exit(0);
+    }
+    int peer = accept(server, NULL, NULL);
+    assert(peer >= 0);
+    struct ucred creds;
+    socklen_t len = sizeof(creds);
+    assert(!getsockopt(peer, SOL_SOCKET, SO_PEERCRED, &creds, &len) && creds.pid == pid);
+    char path[64], target[128];
+    snprintf(path, sizeof(path), "/proc/%d/exe", creds.pid);
+    ssize_t n = readlink(path, target, sizeof(target));
+    assert(n == (ssize_t)strlen("/tests/test_paths") && !memcmp(target, "/tests/test_paths", n));
+    assert(readlink(path, target, 4) == 4 && !memcmp(target, "/tes", 4));
+    close(peer);
+    close(server);
+    unlink(addr.sun_path);
+    int status;
+    assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    assert(readlink(path, target, sizeof(target)) < 0 && errno == ENOENT);
+    puts("PEER_EXE_PASS");
+}
+
 int main(void) {
+    check_peer();
     char exe[4096];
     ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
     if (n <= 0) { perror("readlink /proc/self/exe"); return 1; }

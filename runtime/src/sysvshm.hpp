@@ -35,15 +35,26 @@ struct UnixPeer {
 };
 constexpr size_t kPeerSlots = 512;
 
+// Names of AF_UNIX clients in this session. A busy slot must never block
+// a nested syscall handler. Long names and collisions fall back to procfs.
+struct PeerImage {
+    std::atomic<uint32_t> busy;
+    uint32_t pid;
+    char path[512];
+};
+
 struct ShmTable {
     std::atomic<uint32_t> lock;
     int32_t next_id;
     ShmSlot slots[kMaxShmSlots];
     UnixPeer peers[kPeerSlots];
+    PeerImage images[kPeerSlots];
 };
 
 bool sysvshm_init(int fd);
 void sysvshm_detach_all();
+void set_peer_image(uint32_t pid, const char* path);
+bool get_peer_image(uint32_t pid, char* out, size_t capacity);
 
 long sys_shmget(int key, size_t size, int shmflg);
 long sys_shmat(int shmid, const void* shmaddr, int shmflg);

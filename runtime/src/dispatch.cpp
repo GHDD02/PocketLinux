@@ -105,13 +105,17 @@ long handle_readlinkat(int dirfd, const char* path, char* buf, size_t bufsiz) {
 
     // Check /proc/self/exe and /proc/<self_pid>/exe -> return virtual executable path!
     bool is_self_exe = (rt_strcmp(vpath, "/proc/self/exe") == 0);
+    uint32_t peer_pid = 0;
     if (!is_self_exe && rt_strncmp(vpath, "/proc/", 6) == 0) {
         uint64_t pid = 0;
         const char* p = vpath + 6;
         int cur_pid = static_cast<int>(raw_syscall0(__NR_getpid));
-        if (rt_dec_to_u64(p, pid) && static_cast<int>(pid) == cur_pid) {
+        if (rt_dec_to_u64(p, pid) && pid > 0 && pid <= INT32_MAX) {
             while (*p >= '0' && *p <= '9') ++p;
-            if (rt_strcmp(p, "/exe") == 0) is_self_exe = true;
+            if (rt_strcmp(p, "/exe") == 0) {
+                is_self_exe = static_cast<int>(pid) == cur_pid;
+                if (!is_self_exe) peer_pid = static_cast<uint32_t>(pid);
+            }
         }
     }
     if (is_self_exe && g_state.exe_vpath[0] == '/') {
@@ -132,7 +136,16 @@ long handle_readlinkat(int dirfd, const char* path, char* buf, size_t bufsiz) {
                           reinterpret_cast<long>(target), sizeof(target) - 1);
     if (r <= 0) return r;
     target[r] = '\0';
-    const char* result = host_to_guest_path(target, guest, sizeof(guest)) == 0 ? guest : target;
+    // Honor procfs visibility first. Only substitute a known session peer
+    // running our own loader. Normal /proc/*/fd links retain their semantics.
+    bool known = false;
+    if (peer_pid) {
+        long self = raw_syscall4(__NR_readlinkat, AT_FDCWD, reinterpret_cast<long>("/proc/self/exe"),
+                                 reinterpret_cast<long>(guest), sizeof(guest) - 1);
+        known = self == r && rt_strncmp(guest, target, r) == 0 &&
+                get_peer_image(peer_pid, guest, sizeof(guest));
+    }
+    const char* result = known || host_to_guest_path(target, guest, sizeof(guest)) == 0 ? guest : target;
     size_t n = rt_strlen(result);
     if (n > bufsiz) n = bufsiz;
     rt_memcpy(buf, result, n);
@@ -172,6 +185,7 @@ void publish_peer(bool connecting) {
     if (!g_state.fakeroot || !g_state.shm_table) return;
     const uint64_t pid = raw_syscall0(__NR_getpid);
     auto& peer = g_state.shm_table->peers[pid % kPeerSlots];
+    set_peer_image(pid, connecting ? g_state.exe_vpath : nullptr);
     if (connecting) {
         peer.uid.store((pid << 32) | g_state.veuid);
         peer.gid.store((pid << 32) | g_state.vegid);

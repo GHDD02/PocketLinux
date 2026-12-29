@@ -46,9 +46,8 @@ final class DesktopProfile {
             seed(config, name, profile);
         seed(directory(config, "gtk-3.0"), "settings.ini", profile);
         Path usr = directory(root, "usr");
-        Path firefox = directory(directory(usr, "lib"), "firefox-esr");
-        Path defaults = directory(directory(firefox, "browser"), "defaults");
-        seed(directory(defaults, "preferences"), "pocketlinux.js", profile);
+        // Debian's browser/defaults/syspref points here. Never follow a guest symlink on Android.
+        seed(directory(directory(root, "etc"), "firefox-esr"), "pocketlinux.js", profile);
         seedExecutable(directory(directory(usr, "local"), "bin"), "libreoffice", profile);
     }
 

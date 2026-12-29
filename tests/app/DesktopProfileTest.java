@@ -67,7 +67,10 @@ public final class DesktopProfileTest {
         assert Releases.profile(Releases.XFCE_ID).equals("xfce");
         assert Releases.profile("com.pocketlinux.app") == null;
         var plasma = Files.createTempDirectory("plasma");
+        var firefoxDir = Files.createDirectories(plasma.resolve("usr/lib/firefox-esr/browser"));
+        Files.createSymbolicLink(firefoxDir.resolve("defaults"), java.nio.file.Path.of("../../../share/firefox-esr/browser/defaults"));
         DesktopProfile.installPlasma(plasma, assets);
+        assert Files.readString(plasma.resolve("etc/firefox-esr/pocketlinux.js")).equals("plasma/pocketlinux.js");
         var runtime = plasma.resolve("run/pocket/plasma");
         var prefs = plasma.resolve("root/.config/kdeglobals");
         assert Files.readString(prefs).equals("plasma/kdeglobals");

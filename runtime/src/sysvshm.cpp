@@ -110,6 +110,28 @@ bool sysvshm_init(int fd) {
     return true;
 }
 
+// Every ELF in the same virtual desktop runs under one host binary. Keep
+// the guest filename available to the compositor for desktop file matching.
+void set_peer_image(uint32_t pid, const char* path) {
+    if (!g_state.shm_table || !pid) return;
+    auto& slot = g_state.shm_table->images[pid % kPeerSlots];
+    if (slot.busy.exchange(1, std::memory_order_acquire)) return;
+    if (path || slot.pid == pid) {
+        slot.pid = path && *path == '/' && rt_str_copy(slot.path, sizeof(slot.path), path) ? pid : 0;
+    }
+    slot.busy.store(0, std::memory_order_release);
+}
+
+bool get_peer_image(uint32_t pid, char* out, size_t capacity) {
+    if (!g_state.shm_table || !pid) return false;
+    auto& slot = g_state.shm_table->images[pid % kPeerSlots];
+    if (slot.busy.exchange(1, std::memory_order_acquire)) return false;
+    bool ok = slot.pid == pid && slot.path[sizeof(slot.path) - 1] == 0 &&
+              rt_str_copy(out, capacity, slot.path);
+    slot.busy.store(0, std::memory_order_release);
+    return ok;
+}
+
 long sys_shmget(int key, size_t size, int shmflg) {
     if (!g_state.shm_table) return -ENOSYS;
     lock_table();
