@@ -108,6 +108,7 @@ jobs:
           path: |
             ${{ runner.temp }}/plx-emulator/*.png
             ${{ runner.temp }}/plx-emulator/xfce-debug.txt
+            ${{ runner.temp }}/plx-emulator/browser.log
           if-no-files-found: ignore
           retention-days: 1
 

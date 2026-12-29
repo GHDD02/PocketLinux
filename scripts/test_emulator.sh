@@ -30,11 +30,12 @@ cleanup() {
     if [[ "$profile" != labwc ]]; then
       {
         timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/probe.log | tail -45 || true
+        timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/browser.log | tail -25 || true
         timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/office.log | tail -20 || true
         timeout 10 adb logcat -d | grep -Ei 'firefox|segfault|kwin|plasmashell|soffice|libreoffice|oosplash|signal 11' | tail -30 || true
       } | tee "$work/xfce-debug.txt"
     fi
-    timeout 10 adb shell run-as "$id" cat files/pocketlinux.log || true
+    timeout 10 adb shell run-as "$id" tail -c 9000 files/pocketlinux.log || true
     timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/waybar.log || true
     for app in menu files wallpaper; do
       timeout 10 adb shell run-as "$id" cat "files/rootfs/tmp/pocket-$app.log" | tail -10 || true
@@ -64,6 +65,8 @@ if [[ "$profile" != labwc ]]; then
       if [ "$PROFILE" = xfce ]; then
         install -Dm644 /test/xfce/probe.desktop /root/.config/autostart/probe.desktop
         cp /test/xfce/browser.html /tmp/
+      else
+        cp /test/plasma/live_browser.py /tmp/
       fi
       cp /test/$PROFILE/probe /tmp/
       rm -f /etc/machine-id
@@ -118,10 +121,10 @@ if [[ "$profile" == labwc ]]; then
   adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off
 fi
 for i in {1..35}; do
-  if adb shell run-as "$id" cat files/pocketlinux.log | grep -Eq 'the desktop is seen|ended with'; then break; fi
+  if adb shell run-as "$id" grep -q -e the.desktop.is.seen -e ended.with files/pocketlinux.log; then break; fi
   sleep 1
 done
-adb shell run-as "$id" cat files/pocketlinux.log
+adb shell run-as "$id" tail -c 8000 files/pocketlinux.log
 # Wait for the first-run dialogs. Dismiss only the known system tutorial
 # and the Vulkan notice for this CPU-only build. Keep the pixel checks strict.
 sleep 4

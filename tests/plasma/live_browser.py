@@ -2,8 +2,6 @@
 import json
 from pathlib import Path
 import socket
-import subprocess
-import sys
 import time
 from urllib.parse import urlsplit
 
@@ -15,9 +13,10 @@ class Browser:
         self.sequence = 0
         self.buffer = bytearray()
         until = time.monotonic() + 70
+        host = '127.0.0.1'
         while True:
             try:
-                self.sock = socket.create_connection(('127.0.0.1', port), 2)
+                self.sock = socket.create_connection((host, port), 2)
                 self.sock.settimeout(0.2)
                 hello = self.packet(8)
                 if hello.get('marionetteProtocol') == 3:
@@ -28,6 +27,7 @@ class Browser:
                     self.sock.close()
                 if time.monotonic() > until:
                     raise
+                host = '::1' if host == '127.0.0.1' else '127.0.0.1'
                 self.buffer.clear()
                 pause(0.5)
         self.call('NewSession', pageLoadStrategy='eager')
@@ -79,7 +79,7 @@ class Browser:
                 parts = urlsplit(url)
                 text = self.text(selector)
                 last = (parts.hostname, text[:110])
-                if (parts.scheme == 'https' and (parts.hostname == domain or
+                if (parts.scheme == 'https' and parts.hostname and (parts.hostname == domain or
                         parts.hostname.endswith('.' + domain)) and expected.casefold() in text.casefold()):
                     self.pause(1)
                     print('FIREFOX_PAGE', parts.hostname, parts.path[:80],
@@ -105,12 +105,14 @@ def exercise(port, pause, capture):
         # a match in the results, not just the echoed query or page title.
         successes = []
         for label, url, field, query, domain, result, match in [
-            ('web', 'https://duckduckgo.com/', 'input[name=q]', 'Debian 13 Trixie',
-             'duckduckgo.com', 'article h2 a, .result__title a', 'Debian'),
+            ('web', 'https://duckduckgo.com/', 'input[type=search], input[name=q], input[placeholder], textarea',
+             'Debian 13 Trixie', 'duckduckgo.com', 'article h2 a, .result__title a', 'Debian'),
+            ('yahoo', 'https://search.yahoo.com/', 'input[name=p]', 'KDE Plasma desktop',
+             'yahoo.com', '#web h3 a, #web a h3', 'KDE'),
             ('wiki', 'https://www.wikipedia.org/', '#searchInput', 'KDE Plasma',
              'wikipedia.org', '#mw-content-text', 'KDE Plasma'),
             ('man', 'https://manpages.debian.org/', 'input[name=q]', 'apt-get',
-             'manpages.debian.org', '.manpage', 'apt-get'),
+             'manpages.debian.org', 'body', 'APT package handling utility'),
             ('pathlib', 'https://docs.python.org/3/search.html', 'input[name=q]', 'pathlib',
              'docs.python.org', '#search-results li a', 'pathlib'),
             ('sqlite', 'https://docs.python.org/3/search.html', 'input[name=q]', 'sqlite3',
@@ -118,7 +120,7 @@ def exercise(port, pause, capture):
         ]:
             try:
                 browser.call('Navigate', url=url)
-                pause(1)
+                pause(2)
                 entry = browser.find(field)
                 browser.call('ElementClear', id=entry)
                 browser.call('ElementSendKeys', id=entry, text=query)
@@ -129,12 +131,18 @@ def exercise(port, pause, capture):
                     assert 'Plasma' in browser.text('#firstHeading')
                 pause(1)
                 capture('search-' + label)
+                if label == 'pathlib':
+                    link = browser.find('#search-results li a[href*="library/pathlib.html"]')
+                    browser.call('ElementClick', id=link)
+                    browser.verify(domain, 'h1', 'pathlib')
+                    capture('article-' + label)
+                    print('FIREFOX_DOC_LINK_PASS', flush=True)
                 successes.append((domain, query))
                 print('FIREFOX_QUERY_PASS', domain, query, flush=True)
             except (RuntimeError, AssertionError) as err:
                 print('FIREFOX_QUERY_UNCONFIRMED', label, err, flush=True)
                 capture('unconfirmed-' + label)
-            if len(successes) >= 3 and len(set(site for site, _ in successes)) >= 2:
+            if label == 'pathlib' and len(successes) >= 3:
                 break
         assert len(successes) >= 3 and len(set(site for site, _ in successes)) >= 2, successes
         capture('firefox')
@@ -144,7 +152,17 @@ def exercise(port, pause, capture):
 
 
 if __name__ == '__main__':
+    # In the Android test, talk to Firefox over Debian loopback. The host
+    # captures the physical AVD surface and acknowledges each requested frame.
     def screenshot(label):
-        with (Path(sys.argv[1]) / (label + '.png')).open('wb') as out:
-            subprocess.run(['adb', 'exec-out', 'screencap', '-p'], stdout=out, check=True, timeout=12)
-    exercise(int(sys.argv[2]), time.sleep, screenshot)
+        request = Path('/tmp/capture')
+        temp = request.with_suffix('.tmp')
+        temp.write_text(label)
+        temp.replace(request)
+        until = time.monotonic() + 30
+        while request.exists():
+            if time.monotonic() > until:
+                raise TimeoutError('Android did not capture ' + label)
+            time.sleep(0.2)
+
+    exercise(2828, time.sleep, screenshot)

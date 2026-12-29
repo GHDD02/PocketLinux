@@ -22,5 +22,12 @@ konsole --separate -e /bin/bash -c 'cat /etc/debian_version; touch /tmp/term-rea
 while [ ! -f /tmp/show-firefox ]; do sleep 1; done
 firefox-esr --version
 firefox-esr --marionette https://www.debian.org/ &
+if [ -f /tmp/live_browser.py ]; then
+    if python3 -Bu /tmp/live_browser.py >/tmp/browser.log 2>&1; then
+        echo PASS >/tmp/browser-result
+    else
+        echo FAIL >/tmp/browser-result
+    fi
+fi
 while [ ! -f /tmp/show-office ]; do sleep 1; done
 libreoffice --writer --norestore --nologo >/tmp/office.log 2>&1

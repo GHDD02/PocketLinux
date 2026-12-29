@@ -9,16 +9,29 @@ adb exec-out screencap -p > "$work/desktop.png"
 guest cat files/rootfs/tmp/probe.log
 guest ls "files/rootfs/tmp/$profile-ready"
 adb shell dumpsys activity services "$id" | grep 'isForeground=true'
-guest cat files/pocketlinux.log | grep 'the desktop is seen'
+guest grep the.desktop.is.seen files/pocketlinux.log
 guest ls "files/rootfs/run/pocket/$profile/session-ready"
 echo "${profile^^}"_AUTOSTART_PASS
 for app in files term web firefox office; do
     if [[ "$app" == web && "$profile" == plasma ]]; then continue; fi
     guest touch "files/rootfs/tmp/show-$app"
     if [[ "$app" == firefox && "$profile" == plasma ]]; then
-        port=$(adb forward tcp:0 tcp:2828)
-        timeout 360 /usr/bin/python3 -B tests/plasma/live_browser.py "$work" "$port"
-        adb forward --remove "tcp:$port"
+        limit=$((SECONDS + 360))
+        while (( SECONDS < limit )); do
+            if label=$(guest cat files/rootfs/tmp/capture 2>/dev/null); then
+                label=${label%$'\r'}
+                [[ "$label" =~ ^[a-z-]+$ ]]
+                adb exec-out screencap -p > "$work/$label.png"
+                guest rm files/rootfs/tmp/capture
+                echo "Firefox screen $label"
+            elif guest ls files/rootfs/tmp/browser-result > /dev/null 2>&1; then
+                break
+            fi
+            sleep 0.6
+        done
+        guest cat files/rootfs/tmp/browser.log | tee "$work/browser.log"
+        guest grep -q PASS files/rootfs/tmp/browser-result
+        grep -q PLASMA_LIVE_BROWSER_PASS "$work/browser.log"
         continue
     fi
     if [[ "$app" == firefox ]]; then
@@ -36,7 +49,7 @@ for app in files term web firefox office; do
 done
 if [[ "$profile" == plasma ]]; then
     guest cat files/pocketlinux.log > "$work/plasma.log"
-    if grep -Ei 'couldn.t create worker|ConnectionServer::listenForRemote failed|Can not create a socket for launching a KIO worker' "$work/plasma.log"; then exit 1; fi
+    if grep -Ei '_XSERVTransSocketUNIXAccept|couldn.t create worker|ConnectionServer::listenForRemote failed|Can not create a socket for launching a KIO worker' "$work/plasma.log"; then exit 1; fi
     echo PLASMA_KIO_PASS
 fi
 guest cat files/rootfs/tmp/probe.log | tail -40
@@ -79,11 +92,14 @@ for attempt in {2..20}; do
     guest mv files/pocketlinux.log files/pocketlinux.prev
     adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off >/dev/null
     for i in {1..85}; do
-        if guest cat files/pocketlinux.log 2>/dev/null | grep -q 'the desktop is seen'; then break; fi
+        if guest grep -q the.desktop.is.seen files/pocketlinux.log 2>/dev/null; then break; fi
         sleep 1
     done
-    guest cat files/pocketlinux.log | grep 'the desktop is seen'
+    guest grep the.desktop.is.seen files/pocketlinux.log
     guest ls files/rootfs/root/kept "files/rootfs/run/pocket/$profile/session-ready"
+    if [[ "$profile" == plasma ]]; then
+        guest grep -q applications:firefox-esr.desktop files/rootfs/root/.config/plasma-org.kde.plasma.desktop-appletsrc
+    fi
     echo "${profile^^}"_COLD_START_PASS "$attempt"
 done
 sleep 5
