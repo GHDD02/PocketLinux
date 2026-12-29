@@ -114,7 +114,7 @@ def run(build, root, android_runtime=None, terminal=False, profile=False):
                         sent = True
                     elif not resizing and pixels.count(b"\x38\x22\x10") > 4096:
                         time.sleep(0.35)
-                        link.sendall(b"t echo works > /tmp/profile-check\nk 13 1\nk 13 0\n")
+                        link.sendall(b"t [[ $- == *m* ]] && echo works > /tmp/profile-check\nk 13 1\nk 13 0\n")
                         resizing = True
                     elif resizing and marker.exists() and marker.read_text() == "works\n":
                         print("PROFILE_TERMINAL_CLICK_PASS", flush=True)

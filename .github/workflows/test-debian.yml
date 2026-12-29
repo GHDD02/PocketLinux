@@ -93,7 +93,7 @@ jobs:
       - name: Prepare emulator and screenshot verification
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y acl ninja-build python3-pil zstd
+          sudo apt-get install -y acl ninja-build python3-pil tesseract-ocr tesseract-ocr-eng zstd
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - name: Test Android service, guest startup and on-screen Waybar
         run: ./scripts/test_emulator.sh

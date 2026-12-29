@@ -131,14 +131,17 @@ echo "ANDROID_DESKTOP_PASS"
 adb shell input tap 100 1034
 sleep 2
 adb exec-out screencap -p > "$work/menu.png"
-adb shell input tap 1870 650
-sleep 1
+# Switch directly so the launcher must relinquish keyboard focus.
 adb shell input tap 290 1034
 sleep 4
 adb exec-out screencap -p > "$work/files.png"
 adb shell input tap 500 1034
 sleep 3
 adb exec-out screencap -p > "$work/terminal.png"
+# Exercise Android keyboard events, Bash, and foreground PTY job control.
+adb shell "input text 'set%s-o%s>%s/tmp/pl-options'"
+adb shell input keyevent KEYCODE_ENTER
+sleep 1
 # The existing public image has no browser. Exercise the consent path and
 # the unmodified Debian package sources instead of installing through Docker.
 adb shell input tap 690 1034
@@ -146,28 +149,28 @@ sleep 3
 adb exec-out screencap -p > "$work/install.png"
 adb shell input keyevent KEYCODE_Y KEYCODE_ENTER
 for i in {1..100}; do
-  if adb shell run-as "$id" test -s files/rootfs/usr/bin/netsurf-gtk; then break; fi
+  if adb shell "run-as $id sh -c 'test -s files/rootfs/usr/bin/netsurf-gtk'"; then break; fi
   sleep 1
 done
 sleep 12
 adb exec-out screencap -p > "$work/browser.png"
-adb shell run-as "$id" test -s files/rootfs/usr/bin/netsurf-gtk
+adb shell "run-as $id sh -c 'test -s files/rootfs/usr/bin/netsurf-gtk'"
 echo ANDROID_APT_BROWSER_PASS
-/usr/bin/python3 - "$work" <<'PY'
-from PIL import Image, ImageChops
-from pathlib import Path
-import sys
-def load(name):
-    return Image.open(Path(sys.argv[1]) / (name + ".png")).convert("RGB")
-previous = load("frame")
-for title in ("menu", "files", "terminal", "browser"):
-    screenshot = load(title)
-    delta = ImageChops.difference(screenshot, previous).convert("L")
-    changed = sum(delta.histogram()[14:])
-    print(title, "changed pixels", changed)
-    assert changed > 120000, title + " did not open"
-    previous = screenshot
-PY
+# Pixel deltas alone also pass when a tooltip disappears or when the
+# launcher obscures an error page. Verify the app and actual page content.
+for scene in menu files terminal install browser; do
+  OMP_THREAD_LIMIT=1 tesseract "$work/$scene.png" "$work/$scene" -l eng --psm 11 2>/dev/null
+  head -c 800 "$work/$scene.txt"
+done
+grep -Eiq 'PCMan|Foot Client|Foot Server' "$work/menu.txt"
+grep -Eiq 'Places|Bookmarks|Free space' "$work/files.txt"
+if grep -Eiq 'Foot Client|Foot Server' "$work/files.txt"; then exit 1; fi
+grep -qi 'foot' "$work/terminal.txt"
+adb shell run-as "$id" cat files/rootfs/tmp/pl-options | grep -E '^monitor[[:space:]]+on'
+grep -qi 'NetSurf' "$work/install.txt"
+grep -qi 'NetSurf' "$work/browser.txt"
+grep -Eiq 'Universal Operating System|Debian is a complete' "$work/browser.txt"
+echo ANDROID_NETSURF_HTTPS_PASS
 echo "ANDROID_DESKTOP_BUTTONS_PASS"
 
 # Isolate the repeated start/stop sequence from the screenshot run.

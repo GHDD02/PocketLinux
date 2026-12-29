@@ -303,6 +303,8 @@ long dispatch_syscall(ucontext_t* uc) {
 #if defined(__x86_64__)
         // Match the interfaces used by Bionic and ARM64 glibc. dup2(fd, fd)
         // checks the descriptor but preserves FD_CLOEXEC, unlike dup3.
+        case __NR_getpgrp:
+            return raw_syscall1(__NR_getpgid, 0);
         case __NR_dup2: {
             int from = static_cast<int>(a0), to = static_cast<int>(a1);
             if (from != to) return raw_syscall3(__NR_dup3, from, to, 0);

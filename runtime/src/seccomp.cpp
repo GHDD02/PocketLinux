@@ -166,6 +166,7 @@ void install_seccomp_and_signals() {
 
 #if defined(__x86_64__)
         // x86_64 glibc uses the older interfaces for D-Bus and Wayland.
+        __NR_getpgrp,
         __NR_dup2,
         __NR_poll,
         __NR_epoll_wait,

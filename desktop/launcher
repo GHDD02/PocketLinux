@@ -1,7 +1,7 @@
 #!/bin/sh
 prompt='Search  '
 if [ "$POCKETLINUX_LANGUAGE" = ru ]; then prompt='Поиск  '; fi
-exec fuzzel --terminal=foot --anchor=bottom-left --x-margin=14 --y-margin=8 \
+exec fuzzel --keyboard-focus=on-demand --terminal=foot --anchor=bottom-left --x-margin=14 --y-margin=8 \
     --lines=7 --width=32 --font='DejaVu Sans:size=11' --prompt="$prompt" \
     --background-color=101e32ff --text-color=e6f4ffff --prompt-color=63e3d3ff \
     --selection-color=28415cff --selection-text-color=ffffffff --border-color=405669ff \

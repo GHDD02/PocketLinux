@@ -17,6 +17,7 @@ int main(int argc, char **argv) {
     if (argc == 1) {
         if (syscall(SYS_getppid) != -1 || errno != ENOSYS) return 1;
 #if defined(__x86_64__)
+        assert(syscall(SYS_getpgrp) == getpgid(0));
         int fd = open("/bin/true", O_RDONLY | O_CLOEXEC);
         assert(fd >= 0);
         assert(syscall(SYS_dup2, fd, fd) == fd);
@@ -40,6 +41,8 @@ int main(int argc, char **argv) {
     struct sock_filter rules[] = {
         BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
 #if defined(__x86_64__)
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_getpgrp, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_dup2, 0, 1),
         BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
         BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_poll, 0, 1),
