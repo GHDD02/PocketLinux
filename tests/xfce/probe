@@ -18,7 +18,25 @@ wallpaper=$(xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitorWL-1/works
 test -s "$wallpaper"
 
 echo ready > /tmp/xfce-ready
-while [ ! -f /tmp/show-files ]; do sleep 1; done
+while [ ! -f /tmp/show-files ]; do
+    if [ -f /tmp/diag-reload ]; then
+        rm /tmp/diag-reload
+        xfdesktop --enable-debug || true
+        xfdesktop --reload || true
+    fi
+    if [ -f /tmp/diag-jpeg ]; then
+        rm /tmp/diag-jpeg
+        xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitorWL-1/workspace0/last-image -s /usr/share/backgrounds/xfce/xfce-blue.jpg
+        xfdesktop --reload || true
+    fi
+    if [ -f /tmp/diag-restart ]; then
+        rm /tmp/diag-restart
+        xfdesktop --quit || true
+        sleep 1
+        xfdesktop --enable-debug &
+    fi
+    sleep 1
+done
 thunar /root &
 while [ ! -f /tmp/show-term ]; do sleep 1; done
 xfce4-terminal --disable-server -x /bin/bash -c 'cat /etc/debian_version; touch /tmp/term-ready; exec /bin/bash' &

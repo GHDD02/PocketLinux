@@ -28,8 +28,9 @@ cmp desktop/xfce/pocketlinux-session "$r/usr/local/bin/pocketlinux-session"
   dpkg-query -W task-xfce-desktop xfce4 xfce4-panel thunar libreoffice firefox-esr git build-essential
   python3 -c "print(2+2)"
   echo XFCE_ARM64_PACKAGES_PASS'
+desktop_status=0
 PYTHONPATH="$PWD/tests/stage2" timeout 120 /usr/bin/python3 -B tests/xfce/arm64.py \
-    "$build" "$r" "$runtime" "$PWD/build/xfce-check"
+    "$build" "$r" "$runtime" "$PWD/build/xfce-check" || desktop_status=$?
 # The disposable image still has its stock sources and the host's session DNS.
 timeout 150 "$runtime" --root "$r" -- /bin/bash -ec '
   export DEBIAN_FRONTEND=noninteractive
@@ -40,3 +41,4 @@ timeout 150 "$runtime" --root "$r" -- /bin/bash -ec '
   test -z "$(dpkg --audit)"
   apt-get check
   echo XFCE_ARM64_APT_MIRRORS_PASS'
+exit "$desktop_status"
