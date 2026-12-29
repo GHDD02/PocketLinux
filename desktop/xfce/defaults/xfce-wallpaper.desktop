@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Debian wallpaper on Wayland
+Name[ru]=Обои Debian в Wayland
+Exec=/bin/sh /run/pocket/xfce/background
+OnlyShowIn=XFCE;

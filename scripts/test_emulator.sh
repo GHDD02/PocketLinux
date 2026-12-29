@@ -24,7 +24,11 @@ cleanup() {
   if [[ "$result" != 0 ]]; then
     tail -25 "$work/avd.log"
     if [[ "$xfce" == true ]]; then
-      timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/probe.log | tail -35 || true
+      {
+        timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/probe.log | tail -45 || true
+        timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/office.log | tail -20 || true
+        timeout 10 adb logcat -d | grep -Ei 'segfault|soffice|libreoffice|oosplash|signal 11' | tail -30 || true
+      } | tee "$work/xfce-debug.txt"
     fi
     timeout 10 adb shell run-as "$id" cat files/pocketlinux.log || true
     timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/waybar.log || true

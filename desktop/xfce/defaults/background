@@ -1,0 +1,34 @@
+#!/bin/sh
+# The Xfce 4.20 Wayland session can leave the nested output black even
+# with a valid backdrop. Draw just its background layer below the icons.
+channel=xfce4-desktop
+path=/backdrop/screen0/monitorWL-1/workspace0
+pid=
+apply() {
+    if [ -n "$pid" ]; then
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+        pid=
+    fi
+    image=$(xfconf-query -c "$channel" -p "$path/last-image" 2>/dev/null)
+    style=$(xfconf-query -c "$channel" -p "$path/image-style" 2>/dev/null)
+    case "$style" in
+        0) return ;;
+        1) mode=center ;;
+        2) mode=tile ;;
+        3) mode=stretch ;;
+        4) mode=fit ;;
+        *) mode=fill ;;
+    esac
+    [ -s "$image" ] || return
+    /run/pocket/xfce/swaybg -i "$image" -m "$mode" &
+    pid=$!
+}
+{
+    echo start
+    xfconf-query -c "$channel" --monitor
+} | while IFS= read -r event; do
+    case "$event" in
+        start|*"$path/last-image"*|*"$path/image-style"*) apply ;;
+    esac
+done

@@ -71,14 +71,6 @@ def run(build, root, runtime, output):
             pump(4)
             prev = capture('desktop')
             background = prev
-            if prev.convert('L').histogram()[0] >= 210600:
-                # Keep the failing frame. Try Xfce's own reload and packaged
-                # JPEG separately to isolate refresh and SVG loader failures.
-                for step in ('reload', 'jpeg', 'restart'):
-                    (tmp / ('diag-' + step)).touch()
-                    pump(5)
-                    capture(step)
-
             assert (tmp / 'xfce-ready').is_file(), 'Xfce autostart failed'
             for app in ('files', 'term', 'web', 'office'):
                 (tmp / ('show-' + app)).touch()

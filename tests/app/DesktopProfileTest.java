@@ -48,6 +48,8 @@ public final class DesktopProfileTest {
         DesktopProfile.installXfce(xfce, file -> {throw new AssertionError("overwriting preferences");});
         assert Files.readString(background).equals("personal");
         assert Files.notExists(xfce.resolve("run/pocket/desktop"));
+        assert Files.isExecutable(xfce.resolve("run/pocket/xfce/swaybg"));
+        assert Files.isRegularFile(xfce.resolve("root/.config/autostart/xfce-wallpaper.desktop"));
         System.out.println("DesktopProfileTest PASS");
     }
 }

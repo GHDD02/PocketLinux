@@ -17,7 +17,9 @@ mkdir -p "$r.importing" build/xfce-check
 "$build/plxsetup" --extract "$base/$img" --sha256 "$sha" --dest "$r.importing" >"$work/extract.log"
 tail -3 "$work/extract.log"
 javac --release 17 -sourcepath app/src -d "$work" tests/app/InstallImage.java
-java -ea -cp "$work" com.pocketlinux.app.InstallImage "$work" desktop/xfce/defaults
+cp -R desktop/xfce/defaults "$work/assets"
+./scripts/desktop_assets.sh "$work/assets" arm64-v8a --background-only
+java -ea -cp "$work" com.pocketlinux.app.InstallImage "$work" "$work/assets"
 cmp desktop/xfce/sources.list "$r/etc/apt/sources.list"
 cmp desktop/xfce/pocketlinux-session "$r/usr/local/bin/pocketlinux-session"
 "$runtime" --root "$r" -- /bin/bash -ec '

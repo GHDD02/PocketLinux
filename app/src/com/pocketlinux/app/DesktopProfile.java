@@ -36,6 +36,14 @@ final class DesktopProfile {
         seed(helpers, "netsurf.desktop", source);
         seed(config, "helpers.rc", source);
         seed(xfconf, "xfce4-desktop.xml", source);
+        Path runtime = directory(directory(directory(root, "run"), "pocket"), "xfce");
+        seed(runtime, "swaybg", source);
+        Path client = runtime.resolve("swaybg");
+        if (!Files.isRegularFile(client, LinkOption.NOFOLLOW_LINKS)
+                || !client.toFile().setExecutable(true, true))
+            throw new IOException("could not prepare Wayland wallpaper");
+        seed(runtime, "background", source);
+        seed(directory(directory(home, ".config"), "autostart"), "xfce-wallpaper.desktop", source);
     }
 
     private static void seed(Path dir, String name, Source source) throws IOException {

@@ -10,7 +10,7 @@ case "$2" in
   *) exit 2 ;;
 esac
 cache="${XDG_CACHE_HOME:-$(dirname "$src")/build/cache}/pocketlinux"
-mkdir -p "$cache" "$out/labwc" "$out/waybar"
+mkdir -p "$cache" "$out"
 work="$(mktemp -d "$cache/build.XXXXXXXX")"
 trap 'rm -rf "$work"' EXIT
 if ! echo "$sha  $cache/$pkg" | sha256sum --check --status 2>/dev/null; then
@@ -21,6 +21,8 @@ fi
 dpkg-deb -x "$cache/$pkg" "$work/deb"
 cp "$work/deb/usr/bin/swaybg" "$out/"
 cp "$work/deb/usr/share/doc/swaybg/copyright" "$out/swaybg-copyright"
+if [[ "${3:-}" == --background-only ]]; then exit 0; fi
+mkdir -p "$out/labwc" "$out/waybar"
 cp "$src/horizon.png" "$src/browser" "$src/launcher" "$out/"
 cp "$src/labwc/autostart" "$src/labwc/rc.xml" "$out/labwc/"
 cp "$src/waybar/"* "$out/waybar/"

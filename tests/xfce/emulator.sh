@@ -16,6 +16,7 @@ for app in files term web office; do
     adb exec-out screencap -p > "$work/$app.png"
 done
 guest cat files/rootfs/tmp/probe.log | tail -40
+guest cat files/rootfs/tmp/office.log | tail -20 || true
 guest ls files/rootfs/tmp/term-ready files/rootfs/tmp/https-ready
 /usr/bin/python3 - "$work" <<'PY'
 from PIL import Image, ImageChops

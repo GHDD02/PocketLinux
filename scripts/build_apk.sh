@@ -43,6 +43,7 @@ if [[ "$ID" == com.pocketlinux.app.test ]]; then
 elif [[ "$ID" == com.pocketlinux.app.xfce ]]; then
   [[ "${POCKETLINUX_XFCE_SHA256:-}" =~ ^[0-9a-f]{64}$ ]] || { echo "Expected verified POCKETLINUX_XFCE_SHA256"; exit 1; }
   cp -R "$ROOT/desktop/xfce/defaults" "$OUT/apk/assets/xfce"
+  "$ROOT/scripts/desktop_assets.sh" "$OUT/apk/assets/xfce" "$ABI" --background-only
   printf '%s\n' "$POCKETLINUX_XFCE_SHA256" > "$OUT/apk/assets/xfce.sha256"
   sed -i 's|android:label="@string/app_name"|android:label="PocketLinux Xfce"|' "$OUT/AndroidManifest.xml"
 fi
