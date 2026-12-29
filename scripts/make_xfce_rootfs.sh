@@ -3,8 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ "$(uname -m)" == aarch64 && $EUID == 0 ]] || { echo "Requires root on ARM64 build host"; exit 1; }
-src="$PWD/desktop/xfce"
-out="$PWD/build/xfce"
+profile=${1:-xfce}
+[[ "$profile" == xfce || "$profile" == plasma ]] || exit 2
+src="$PWD/desktop/$profile"
+out="$PWD/build/$profile"
 mkdir -p "$out"
 work="$(mktemp -d "$out/build.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
@@ -47,12 +49,12 @@ if grep -Fvx -f "$work/installed" "$src/packages"; then echo "Missing desktop pa
 rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id" "$root/etc/resolv.conf"
 rm -rf "$root/var/cache/apt/archives/"* "$root/var/lib/apt/lists/"* "$root/tmp/"*
 ln -s /etc/machine-id "$root/var/lib/dbus/machine-id"
-name=debian13-arm64-xfce.tar.zst
+name=debian13-arm64-$profile.tar.zst
 bytes=$(du -sb "$root" | cut -f1)
 # Android app storage may reject hard links. Store all members independently.
 tar -C "$root" --numeric-owner --hard-dereference -cf - . | zstd -T2 -6 -o "$work/$name"
 mv "$work/$name" "$out/$name"
 cd "$out"
 sha256sum "$name" > "$name.sha256"
-printf '{"name":"debian13-arm64-xfce","suite":"trixie","arch":"arm64","file":"%s","size":%s,"unpacked":%s,"sha256":"%s"}\n' \
-   "$name" "$(stat -c%s "$name")" "$bytes" "$(cut -d' ' -f1 "$name.sha256")" | tee manifest.json
+printf '{"name":"debian13-arm64-%s","suite":"trixie","arch":"arm64","file":"%s","size":%s,"unpacked":%s,"sha256":"%s"}\n' \
+   "$profile" "$name" "$(stat -c%s "$name")" "$bytes" "$(cut -d' ' -f1 "$name.sha256")" | tee manifest.json

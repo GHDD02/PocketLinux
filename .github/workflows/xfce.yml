@@ -1,4 +1,4 @@
-name: Debian 13 Xfce for ARM64
+name: Debian 13 desktops for ARM64
 on:
   push:
     branches: ['development/**']
@@ -9,7 +9,9 @@ permissions:
 
 jobs:
   image:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[xfce-image]')
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[xfce-image]') || contains(github.event.head_commit.message, '[plasma-image]')
+    env:
+      PROFILE: ${{ contains(github.event.head_commit.message, '[plasma-image]') && 'plasma' || 'xfce' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
     steps:
@@ -22,23 +24,23 @@ jobs:
           sudo apt-get install -y --no-install-recommends mmdebstrap zstd g++ clang libasound2-dev
       - name: Build PocketLinux device bridges
         run: |
-          mkdir -p build/xfce
+          mkdir -p build/$PROFILE
           clang++ -O2 -shared -fPIC -std=c++20 -fno-exceptions -fno-rtti -nostdlib++ \
-            linux-drivers/alsa/pcm_pocket.cpp -lasound -o build/xfce/libasound_module_pcm_pocket.so
-          nm -D build/xfce/libasound_module_pcm_pocket.so | grep _snd_pcm_pocket_open
+            linux-drivers/alsa/pcm_pocket.cpp -lasound -o build/$PROFILE/libasound_module_pcm_pocket.so
+          nm -D build/$PROFILE/libasound_module_pcm_pocket.so | grep _snd_pcm_pocket_open
           g++ -O2 -shared -fPIC -std=c++20 -fno-rtti -fvisibility=hidden \
             -Idriver/vulkan -Idriver/common linux-drivers/vulkan/icd_pocket.cpp \
-            driver/vulkan/icd_client.cpp -lpthread -o build/xfce/libvulkan_pocket.so
-          nm -D build/xfce/libvulkan_pocket.so | grep vk_icdGetInstanceProcAddr
+            driver/vulkan/icd_client.cpp -lpthread -o build/$PROFILE/libvulkan_pocket.so
+          nm -D build/$PROFILE/libvulkan_pocket.so | grep vk_icdGetInstanceProcAddr
       - name: Assemble from signed Debian stable, updates and security repositories
-        run: sudo ./scripts/make_xfce_rootfs.sh
+        run: sudo ./scripts/make_xfce_rootfs.sh "$PROFILE"
       - uses: actions/upload-artifact@v4
         with:
-          name: xfce-arm64
+          name: ${{ env.PROFILE }}-arm64
           path: |
-            build/xfce/debian13-arm64-xfce.tar.zst*
-            build/xfce/manifest.json
-            build/xfce/packages.tsv
+            build/${{ env.PROFILE }}/debian13-arm64-${{ env.PROFILE }}.tar.zst*
+            build/${{ env.PROFILE }}/manifest.json
+            build/${{ env.PROFILE }}/packages.tsv
           if-no-files-found: error
           compression-level: 0
           retention-days: 3

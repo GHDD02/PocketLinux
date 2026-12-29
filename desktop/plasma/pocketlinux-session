@@ -1,0 +1,4 @@
+#!/bin/sh
+# The signed APK supplies the adapter, allowing desktop fixes without a new rootfs.
+set -eu
+exec /bin/sh /run/pocket/plasma/session
