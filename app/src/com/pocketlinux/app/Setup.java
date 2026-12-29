@@ -91,7 +91,8 @@ final class Setup {
         box.addView(title);
 
         TextView sub = new TextView(activity);
-        sub.setText(xfce ? "Debian 13 (Trixie) ARM64 · Xfce 4.20 · Wayland"
+        String arch = activity.getApplicationInfo().nativeLibraryDir.endsWith("/x86_64") ? "x86_64" : "ARM64";
+        sub.setText(xfce ? "Debian 13 (Trixie) " + arch + " · Xfce 4.20 · Wayland"
                 : "Debian 13 (Trixie) ARM64 · Labwc · Wayland · ALSA");
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         sub.setTextColor(activity.getColor(R.color.faint));
@@ -201,10 +202,20 @@ final class Setup {
     private void refresh() {
         if (xfce) {
             double free = activity.getFilesDir().getUsableSpace() / 1e9;
-            status.setText("Приложение скачает Debian 13 из GitHub, проверит образ, распакует его и откроет рабочий стол.\n"
-                    + "Загрузка — 916 МБ. Для установки нужно 5 ГБ. Свободно "
-                    + String.format(Locale.ROOT, "%.1f ГБ.", free));
-            downloadBtn.setText(partial().isFile() ? "Продолжить установку" : "Установить Debian 13");
+            try {
+                ImageDownload source = descriptor();
+                long saved = partial().length();
+                if (saved > source.size) saved = 0;
+                String size = saved == 0 ? "Загрузка — " + source.size / 1_000_000 + " МБ."
+                        : "Скачано " + saved / 1_000_000 + " из " + source.size / 1_000_000 + " МБ.";
+                status.setText("Приложение скачает Debian 13, проверит образ, распакует его и откроет рабочий стол.\n"
+                        + size + " Для установки нужно 5 ГБ. Свободно "
+                        + String.format(Locale.ROOT, "%.1f ГБ.", free));
+                downloadBtn.setText(saved > 0 ? "Продолжить установку" : "Установить Debian 13");
+            } catch (IOException | RuntimeException e) {
+                status.setText("Не удалось прочитать данные образа Debian. Проверьте APK.");
+                downloadBtn.setEnabled(false);
+            }
             installBtn.setVisibility(kernel.importTar().isFile() ? View.VISIBLE : View.GONE);
             checkBtn.setVisibility(kernel.installed() ? View.VISIBLE : View.GONE);
             return;

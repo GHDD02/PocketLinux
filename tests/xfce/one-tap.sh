@@ -7,8 +7,11 @@ sleep 5
 adb exec-out screencap -p > "$work/setup.png"
 adb shell uiautomator dump /sdcard/window.xml
 adb exec-out cat /sdcard/window.xml > "$work/setup.xml"
-position="$(python3 - "$work/setup.xml" <<'PY'
-import re, sys, xml.etree.ElementTree as ET
+position="$(python3 - "$work/setup.xml" "$work/root.tar.zst" <<'PY'
+import os, re, sys, xml.etree.ElementTree as ET
+screen = open(sys.argv[1], encoding='utf-8').read()
+assert 'x86_64' in screen
+assert f'{os.path.getsize(sys.argv[2]) // 1_000_000} МБ' in screen
 for n in ET.parse(sys.argv[1]).iter('node'):
     if n.get('text','').lower() == 'установить debian 13' and n.get('enabled') == 'true':
         x,y,r,b = map(int,re.findall(r'\d+',n.get('bounds')))

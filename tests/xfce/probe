@@ -11,7 +11,7 @@ done
 xfconf-query -c xfce4-panel -l | grep -q '^/panels'
 xfconf-query -c xfce4-desktop -lv | grep -E 'image|style' || true
 echo "LANG=$LANG"
-grep -qx WebBrowser=netsurf "$HOME/.config/xfce4/helpers.rc"
+grep -qx WebBrowser=firefox "$HOME/.config/xfce4/helpers.rc"
 wlr-randr > /tmp/xfce-output
 grep -q '^WL-1 ' /tmp/xfce-output
 wallpaper=$(xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitorWL-1/workspace0/last-image)
@@ -24,10 +24,10 @@ while [ ! -f /tmp/show-term ]; do sleep 1; done
 xfce4-terminal --disable-server -x /bin/bash -c 'cat /etc/debian_version; touch /tmp/term-ready; exec /bin/bash' &
 while [ ! -f /tmp/show-web ]; do sleep 1; done
 curl -fsSL --max-time 30 https://www.debian.org/ -o /tmp/debian.html && grep -iq '<title>Debian' /tmp/debian.html && touch /tmp/https-ready &
-xfce4-mime-helper --launch WebBrowser https://www.debian.org/
+netsurf-gtk https://www.debian.org/ &
 while [ ! -f /tmp/show-firefox ]; do sleep 1; done
 firefox-esr --version
-firefox-esr --no-remote file:///tmp/browser.html &
+xfce4-mime-helper --launch WebBrowser file:///tmp/browser.html
 while [ ! -f /tmp/show-office ]; do sleep 1; done
 command -v libreoffice
 if [ -r /proc/version ]; then echo "oosplash"; else echo "direct LibreOffice"; fi

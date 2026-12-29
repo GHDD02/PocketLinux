@@ -52,7 +52,7 @@ elif [[ "$ID" == com.pocketlinux.app.xfce ]]; then
     [[ "${POCKETLINUX_XFCE_SHA256:-$sha}" == "$sha" ]] || { echo 'Wrong Xfce image for this APK'; exit 1; }
   fi
   [[ "$sha" =~ ^[0-9a-f]{64}$ && "$bytes" =~ ^[0-9]+$ ]]
-  sed -i 's/versionCode="4"/versionCode="5"/;s/versionName="0.4.0"/versionName="0.5.0-rc1"/' "$OUT/AndroidManifest.xml"
+  sed -i 's/versionCode="4"/versionCode="6"/;s/versionName="0.4.0"/versionName="0.5.0-rc2"/' "$OUT/AndroidManifest.xml"
   cp -R "$ROOT/desktop/xfce/defaults" "$OUT/apk/assets/xfce"
   "$ROOT/scripts/desktop_assets.sh" "$OUT/apk/assets/xfce" "$ABI" --background-only
   printf '%s\n' "$sha" "$bytes" "$url" > "$OUT/apk/assets/xfce.sha256"

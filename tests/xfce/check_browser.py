@@ -1,4 +1,4 @@
-"""Look for the JS-only graphics on the visible Firefox page."""
+"""Look for the graphics produced after JavaScript and HTTPS succeed on the visible Firefox page."""
 from pathlib import Path
 import sys
 from PIL import Image

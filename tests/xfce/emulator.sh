@@ -21,7 +21,7 @@ for app in files term web firefox office; do
             if /usr/bin/python3 tests/xfce/check_browser.py "$work/firefox.png"; then break; fi
         done
         /usr/bin/python3 tests/xfce/check_browser.py "$work/firefox.png"
-        echo XFCE_ANDROID_FIREFOX_JS_PASS
+        echo XFCE_ANDROID_FIREFOX_JS_HTTPS_PASS
         continue
     fi
     if [[ "$app" == web || "$app" == office ]]; then sleep 22; else sleep 6; fi

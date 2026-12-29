@@ -80,13 +80,13 @@ def run(build, root, runtime, output):
                 pump(10 if app in ('web', 'office') else 5)
                 current = capture(app)
                 if app == 'firefox':
-                    for _ in range(15):
+                    for _ in range(25):
                         if rendered(current):
                             break
                         pump(1)
                         current = capture(app)
-                    assert rendered(current), 'Firefox did not display JavaScript output'
-                    print('XFCE_ARM64_FIREFOX_JS_PASS', flush=True)
+                    assert rendered(current), 'Firefox did not display the JavaScript and HTTPS result'
+                    print('XFCE_ARM64_FIREFOX_JS_HTTPS_PASS', flush=True)
                 assert sum(ImageChops.difference(prev, current).convert('L').histogram()[15:]) > 30000, app
                 prev = current
             assert (tmp / 'term-ready').is_file()

@@ -5,15 +5,24 @@
   body { margin: 0; font: bold 32px sans-serif; text-align: center; }
   p { background: white; padding: 18px; }
 </style>
-<p id="status">Waiting for JavaScript</p>
+<p><img id="logo" alt="Debian" width="60" style="vertical-align: middle">
+  <span id="status">Waiting for JavaScript</span></p>
 <script>
   // Give the screenshot test two colors that are absent from the Xfce theme.
   async function check() {
     const probe = await fetch(URL.createObjectURL(new Blob(['{"value":42}'])));
     const data = await probe.json();
     if (data.value !== 42) return;
+    const status = document.querySelector('#status');
+    status.textContent = 'JavaScript OK · Loading Debian over HTTPS';
+    const logo = document.querySelector('#logo');
+    logo.src = 'https://www.debian.org/logos/openlogo-nd-100.png';
+    await logo.decode();
+    if (logo.naturalWidth < 50 || logo.naturalHeight < 50) return;
     document.body.style.background = 'linear-gradient(90deg, #18d08b 50%, #9035de 50%)';
-    document.querySelector('#status').textContent = 'Debian 13 · Firefox ESR · JavaScript OK';
+    status.textContent = 'Firefox ESR · JavaScript + HTTPS OK';
   }
-  check();
+  check().catch(() => {
+    document.querySelector('#status').textContent = 'Browser check failed';
+  });
 </script>
