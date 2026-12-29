@@ -9,3 +9,5 @@ for src in "$ROOT"/tests/app/*Test.java; do
   name="$(basename "$src" .java)"
   java -ea -Djava.io.tmpdir="$WORK" -cp "$WORK" "com.pocketlinux.app.$name"
 done
+
+"$ROOT/tests/desktop/test_browser.sh"

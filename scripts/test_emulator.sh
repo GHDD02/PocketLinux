@@ -45,13 +45,14 @@ scripts/build_apk.sh --emulator
 docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive debian:trixie-slim \
   sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends \
     labwc waybar foot dbus-x11 dbus-daemon dbus-bin fonts-dejavu-core xkb-data xwayland \
-    adwaita-icon-theme wlr-randr curl ca-certificates fuzzel pcmanfm netsurf-gtk && apt-get clean' > "$work/packages.log"
+    adwaita-icon-theme wlr-randr curl ca-certificates fuzzel pcmanfm && apt-get clean && rm -f /etc/apt/sources.list.d/debian.sources' > "$work/packages.log"
 curl -fsSL --retry 3 https://github.com/GHDD02/PocketLinux/releases/download/v0.4.0/debian13-arm64-labwc.tar.zst \
   -o "$work/arm64.tar.zst"
 echo "2960dc06fdbc88f596c8c41a740d4af936c10f7764b6d07e1d86ae220eb1fea1  $work/arm64.tar.zst" | sha256sum -c
 mkdir -p "$work/config"
 tar --zstd -xf "$work/arm64.tar.zst" -C "$work/config" --wildcards \
-  '*usr/local/bin/pocketlinux-session' '*etc/xdg/labwc/*' '*etc/xdg/waybar/*'
+  '*usr/local/bin/pocketlinux-session' '*etc/xdg/labwc/*' '*etc/xdg/waybar/*' \
+  '*etc/apt/sources.list' '*etc/apt/apt.conf.d/99pocketlinux'
 docker cp "$work/config/." plx-test-image:/
 docker export plx-test-image | zstd -1 -T2 -o "$work/root.tar.zst"
 
@@ -138,9 +139,20 @@ adb exec-out screencap -p > "$work/files.png"
 adb shell input tap 500 1034
 sleep 3
 adb exec-out screencap -p > "$work/terminal.png"
+# The existing public image has no browser. Exercise the consent path and
+# the unmodified Debian package sources instead of installing through Docker.
 adb shell input tap 690 1034
-sleep 10
+sleep 3
+adb exec-out screencap -p > "$work/install.png"
+adb shell input keyevent KEYCODE_Y KEYCODE_ENTER
+for i in {1..100}; do
+  if adb shell run-as "$id" test -s files/rootfs/usr/bin/netsurf-gtk; then break; fi
+  sleep 1
+done
+sleep 12
 adb exec-out screencap -p > "$work/browser.png"
+adb shell run-as "$id" test -s files/rootfs/usr/bin/netsurf-gtk
+echo ANDROID_APT_BROWSER_PASS
 /usr/bin/python3 - "$work" <<'PY'
 from PIL import Image, ImageChops
 from pathlib import Path
