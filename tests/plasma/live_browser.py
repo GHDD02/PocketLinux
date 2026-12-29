@@ -22,12 +22,15 @@ class Browser:
                 hello = self.packet(8)
                 if hello.get('marionetteProtocol') == 3:
                     break
+                raise ConnectionError('Unexpected Marionette handshake')
             except OSError:
+                if hasattr(self, 'sock'):
+                    self.sock.close()
                 if time.monotonic() > until:
                     raise
                 self.buffer.clear()
                 pause(0.5)
-        self.call('NewSession', capabilities={'alwaysMatch': {'pageLoadStrategy': 'eager'}})
+        self.call('NewSession', pageLoadStrategy='eager')
         self.call('SetTimeouts', pageLoad=25000, implicit=1000)
 
     def packet(self, timeout=40):
@@ -102,12 +105,12 @@ def exercise(port, pause, capture):
         # a match in the results, not just the echoed query or page title.
         successes = []
         for label, url, field, query, domain, result, match in [
-            ('bing', 'https://www.bing.com/', '#sb_form_q', 'Debian 13 Trixie',
-             'bing.com', '#b_results .b_algo h2 a', 'Debian'),
+            ('web', 'https://duckduckgo.com/', 'input[name=q]', 'Debian 13 Trixie',
+             'duckduckgo.com', 'article h2 a, .result__title a', 'Debian'),
             ('wiki', 'https://www.wikipedia.org/', '#searchInput', 'KDE Plasma',
-             'wikipedia.org', '#firstHeading', 'KDE Plasma'),
-            ('python', 'https://www.python.org/', '#id-search-field', 'asyncio',
-             'python.org', '.list-recent-events', 'asyncio'),
+             'wikipedia.org', '#mw-content-text', 'KDE Plasma'),
+            ('man', 'https://manpages.debian.org/', 'input[name=q]', 'apt-get',
+             'manpages.debian.org', '.manpage', 'apt-get'),
             ('pathlib', 'https://docs.python.org/3/search.html', 'input[name=q]', 'pathlib',
              'docs.python.org', '#search-results li a', 'pathlib'),
             ('sqlite', 'https://docs.python.org/3/search.html', 'input[name=q]', 'sqlite3',
@@ -122,6 +125,9 @@ def exercise(port, pause, capture):
                 pause(0.5)
                 browser.call('ElementSendKeys', id=entry, text='\ue007')
                 browser.verify(domain, result, match)
+                if label == 'wiki':
+                    assert 'Plasma' in browser.text('#firstHeading')
+                pause(1)
                 capture('search-' + label)
                 successes.append((domain, query))
                 print('FIREFOX_QUERY_PASS', domain, query, flush=True)
