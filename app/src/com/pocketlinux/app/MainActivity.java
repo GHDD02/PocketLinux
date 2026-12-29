@@ -89,7 +89,7 @@ public final class MainActivity extends PanelActivity {
             kernel.killStrays();
             showSetup(reimport, false);
         }
-        if (fresh && (setup == null || !isXfce())) {
+        if (fresh && (setup == null || !hasDesktopProfile())) {
             StartView v = new StartView(this);
             addContentView(v, new ViewGroup.LayoutParams(-1, -1));
             if (setup != null) v.ready();
@@ -128,7 +128,7 @@ public final class MainActivity extends PanelActivity {
             showHint();
             SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
             String told = Gpu.name();
-            if (isXfce() || Gpu.fits() || told.equals(prefs.getString("told of gpu", null))) {
+            if (hasDesktopProfile() || Gpu.fits() || told.equals(prefs.getString("told of gpu", null))) {
                 Updates.look(this);
                 return;
             }
@@ -210,15 +210,15 @@ public final class MainActivity extends PanelActivity {
                 .setNegativeButton(R.string.cancel, null).show();
     }
 
-    private boolean isXfce() {
-        return Releases.XFCE_ID.equals(getPackageName());
+    private boolean hasDesktopProfile() {
+        return Releases.profile(getPackageName()) != null;
     }
 
     private void showSetup(boolean reimport, boolean again) {
         setup = new Setup(this, session.kernel, () -> {
             setup = null;
             showDesktop();
-            if (isXfce()) {
+            if (hasDesktopProfile()) {
                 start = new StartView(this);
                 addContentView(start, new ViewGroup.LayoutParams(-1, -1));
             } else if (!Older.mayUseFiles(this)) askForStorage();
@@ -344,7 +344,7 @@ public final class MainActivity extends PanelActivity {
         if (session.link().frame() != null) panel.show(session.link().frame());
         if (hasWindowFocus()) session.link().focus();
         if (program != null) session.link().start(program);
-        if (!isXfce()) askForNotifications();
+        if (!hasDesktopProfile()) askForNotifications();
         return true;
     }
 

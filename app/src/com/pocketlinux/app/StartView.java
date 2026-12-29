@@ -45,7 +45,8 @@ final class StartView extends View {
 
     StartView(Context c) {
         super(c);
-        terminal = Releases.XFCE_ID.equals(c.getPackageName()) ? c.getDrawable(R.drawable.xfce_terminal) : null;
+        terminal = Releases.PLASMA_ID.equals(c.getPackageName()) ? c.getDrawable(R.drawable.plasma_mark)
+                : Releases.XFCE_ID.equals(c.getPackageName()) ? c.getDrawable(R.drawable.xfce_terminal) : null;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         skull.addArc(130, 98, 270, 238, 180, 180);
         skull.close();
@@ -141,7 +142,8 @@ final class StartView extends View {
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setColor(0xFFFFFFFF);
             paint.setTextSize(Math.min(r / 4f, 18 * getResources().getDisplayMetrics().density));
-            canvas.drawText(getContext().getString(R.string.xfce_starting), x, y + r, paint);
+            canvas.drawText(getContext().getString(Releases.PLASMA_ID.equals(getContext().getPackageName())
+                    ? R.string.plasma_starting : R.string.xfce_starting), x, y + r, paint);
             if (leaving >= 0) postInvalidateOnAnimation();
             return;
         }

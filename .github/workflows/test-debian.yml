@@ -79,9 +79,9 @@ jobs:
 
   android:
     name: Android emulator with Debian 13 x86_64
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[emulator]') || contains(github.event.head_commit.message, '[xfce-test]')))
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (contains(github.event.head_commit.message, '[emulator]') || contains(github.event.head_commit.message, '[xfce-test]') || contains(github.event.head_commit.message, '[plasma-test]')))
     runs-on: ubuntu-24.04
-    timeout-minutes: 18
+    timeout-minutes: 26
     steps:
       - uses: actions/checkout@v4
         with:
@@ -97,6 +97,7 @@ jobs:
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - name: Test Android service and desktop
         env:
+          PLX_TEST_PLASMA: ${{ contains(github.event.head_commit.message, '[plasma-test]') }}
           PLX_TEST_XFCE: ${{ contains(github.event.head_commit.message, '[xfce-test]') }}
         run: ./scripts/test_emulator.sh
       - name: Save the disposable emulator's screen for visual review

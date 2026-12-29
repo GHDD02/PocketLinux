@@ -8,6 +8,14 @@ import java.util.regex.Pattern;
 /** Locations and file formats shared by the Debian installer and the APK updater. */
 final class Releases {
     static final String XFCE_ID = "com.pocketlinux.app.xfce";
+    static final String PLASMA_ID = "com.pocketlinux.app.plasma";
+
+    static String profile(String id) {
+        if (PLASMA_ID.equals(id)) return "plasma";
+        if (XFCE_ID.equals(id)) return "xfce";
+        return null;
+    }
+
     static final String XFCE_ARCHIVE = "debian13-arm64-xfce.tar.zst";
     static final String REPO = "GHDD02/PocketLinux";
     static final String PROJECT = "https://github.com/" + REPO;

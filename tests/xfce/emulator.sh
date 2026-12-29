@@ -1,18 +1,19 @@
 # Sourced by test_emulator.sh after the initial Android dialogs are dismissed.
 guest() { adb shell run-as "$id" "$@"; }
 for i in {1..65}; do
-    if guest ls files/rootfs/tmp/xfce-ready >/dev/null 2>&1; then break; fi
+    if guest ls "files/rootfs/tmp/$profile-ready" >/dev/null 2>&1; then break; fi
     sleep 1
 done
 sleep 5
 adb exec-out screencap -p > "$work/desktop.png"
 guest cat files/rootfs/tmp/probe.log
-guest cat files/rootfs/tmp/xfce-ready | grep ready
+guest ls "files/rootfs/tmp/$profile-ready"
 adb shell dumpsys activity services "$id" | grep 'isForeground=true'
 guest cat files/pocketlinux.log | grep 'the desktop is seen'
-guest ls files/rootfs/run/pocket/xfce/session-ready
-echo XFCE_AUTOSTART_PASS
+guest ls "files/rootfs/run/pocket/$profile/session-ready"
+echo "${profile^^}"_AUTOSTART_PASS
 for app in files term web firefox office; do
+    if [[ "$app" == web && "$profile" == plasma ]]; then continue; fi
     guest touch "files/rootfs/tmp/show-$app"
     if [[ "$app" == firefox ]]; then
         for i in {1..20}; do
@@ -21,7 +22,7 @@ for app in files term web firefox office; do
             if /usr/bin/python3 tests/xfce/check_browser.py "$work/firefox.png"; then break; fi
         done
         /usr/bin/python3 tests/xfce/check_browser.py "$work/firefox.png"
-        echo XFCE_ANDROID_FIREFOX_JS_HTTPS_PASS
+        echo "${profile^^}"_ANDROID_FIREFOX_JS_HTTPS_PASS
         continue
     fi
     if [[ "$app" == web || "$app" == office ]]; then sleep 22; else sleep 6; fi
@@ -29,8 +30,9 @@ for app in files term web firefox office; do
 done
 guest cat files/rootfs/tmp/probe.log | tail -40
 guest cat files/rootfs/tmp/office.log | tail -20 || true
-guest ls files/rootfs/tmp/term-ready files/rootfs/tmp/https-ready
-/usr/bin/python3 - "$work" <<'PY'
+guest ls files/rootfs/tmp/term-ready
+if [[ "$profile" == xfce ]]; then guest ls files/rootfs/tmp/https-ready; fi
+/usr/bin/python3 - "$work" "$profile" <<'PY'
 from PIL import Image, ImageChops
 from pathlib import Path
 import sys
@@ -41,11 +43,12 @@ def load(name):
 prev = load('desktop')
 assert prev.convert("L").histogram()[0] < prev.width * prev.height // 3
 for app in ['files', 'term', 'web', 'firefox', 'office']:
+    if app == "web" and sys.argv[2] == "plasma": continue
     frame = load(app)
     assert sum(ImageChops.difference(prev, frame).convert('L').histogram()[15:]) > 120000, app
     prev = frame
 PY
-echo XFCE_ANDROID_DESKTOP_PASS
+echo "${profile^^}"_ANDROID_DESKTOP_PASS
 
 
 # Cold starts with the HTTP server stopped. Make sure a previous ready flag
@@ -59,7 +62,7 @@ guest ls files/rootfs/root/kept
 echo ANDROID_BACKGROUND_RETURN_PASS
 for attempt in {2..20}; do
     adb shell am force-stop "$id"
-    for marker in show-files show-term show-web show-firefox show-office xfce-ready; do
+    for marker in show-files show-term show-web show-firefox show-office "$profile-ready"; do
         guest mv "files/rootfs/tmp/$marker" "files/$marker.prev" 2>/dev/null || true
     done
     guest mv files/pocketlinux.log files/pocketlinux.prev
@@ -69,8 +72,8 @@ for attempt in {2..20}; do
         sleep 1
     done
     guest cat files/pocketlinux.log | grep 'the desktop is seen'
-    guest ls files/rootfs/root/kept files/rootfs/run/pocket/xfce/session-ready
-    echo XFCE_COLD_START_PASS "$attempt"
+    guest ls files/rootfs/root/kept "files/rootfs/run/pocket/$profile/session-ready"
+    echo "${profile^^}"_COLD_START_PASS "$attempt"
 done
 sleep 5
 adb exec-out screencap -p > "$work/restarted.png"

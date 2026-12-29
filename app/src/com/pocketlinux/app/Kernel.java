@@ -199,7 +199,9 @@ final class Kernel {
             cmd.add("--terminal");
         } else {
             try {
-                if (Releases.XFCE_ID.equals(ctx.getPackageName())) {
+                if (Releases.PLASMA_ID.equals(ctx.getPackageName())) {
+                    DesktopProfile.installPlasma(root().toPath(), ctx.getAssets()::open);
+                } else if (Releases.XFCE_ID.equals(ctx.getPackageName())) {
                     DesktopProfile.installXfce(root().toPath(), ctx.getAssets()::open);
                 } else {
                     long version = new File(ctx.getApplicationInfo().sourceDir).lastModified();
@@ -208,7 +210,7 @@ final class Kernel {
                 cmd.add("--desktop-language");
                 cmd.add(ctx.getResources().getConfiguration().getLocales().get(0).getLanguage());
             } catch (IOException e) {
-                if (Releases.XFCE_ID.equals(ctx.getPackageName())) throw e;
+                if (Releases.profile(ctx.getPackageName()) != null) throw e;
                 note("desktop profile unavailable, using Debian defaults: " + e);
             }
         }

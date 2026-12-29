@@ -143,6 +143,7 @@
     <string name="update_turn_on">Включить</string>
     <string name="program_broken">Не удалось проверить скачанный файл. Повторите попытку.</string>
 
+    <string name="plasma_starting">Запуск Debian 13 · KDE Plasma</string>
     <string name="xfce_starting">Запуск Debian 13 · Xfce</string>
     <string name="xfce_download">Загрузка Debian 13</string>
     <string name="xfce_unpack">Распаковка Debian 13</string>

@@ -13,6 +13,7 @@ JAVAC="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
 
 OUT="$ROOT/build-apk"
 ID="${POCKETLINUX_APP_ID:-com.pocketlinux.app}"
+profile=
 ABI=arm64-v8a
 NATIVE="$ROOT/build/android"
 BINS=(pocketlinux pocketlinux_host plxsetup)
@@ -22,6 +23,7 @@ if [[ "${1:-}" == --emulator ]]; then
   ABI=x86_64
   ID=com.pocketlinux.app.test
   if [[ "${PLX_TEST_XFCE:-false}" == true ]]; then ID=com.pocketlinux.app.xfce; fi
+  if [[ "${PLX_TEST_PLASMA:-false}" == true ]]; then ID=com.pocketlinux.app.plasma; fi
   OUT="$ROOT/build/emulator-apk"
   NATIVE="$ROOT/build/ndk-test"
   cmake -S "$ROOT" -B "$NATIVE" -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -40,11 +42,16 @@ sed "s/com\.pocketlinux\.app\.files/$ID.files/" "$ROOT/app/AndroidManifest.xml" 
 if [[ "$ID" == com.pocketlinux.app.test ]]; then
   sed -i.bak 's|android:label="@string/app_name"|android:label="PocketLinux Test"|' "$OUT/AndroidManifest.xml"
   rm "$OUT/AndroidManifest.xml.bak"
-elif [[ "$ID" == com.pocketlinux.app.xfce ]]; then
+elif [[ "$ID" == com.pocketlinux.app.xfce || "$ID" == com.pocketlinux.app.plasma ]]; then
+  profile="${ID##*.}"
   if [[ "$ABI" == x86_64 ]]; then
     url="http://127.0.0.1:17891/root.tar.zst"
-    bytes="${POCKETLINUX_XFCE_SIZE:?}"
-    sha="${POCKETLINUX_XFCE_SHA256:?}"
+    bytes="${PLX_TEST_SIZE:?}"
+    sha="${PLX_TEST_SHA256:?}"
+  elif [[ "$profile" == plasma ]]; then
+    url=https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc1/debian13-arm64-plasma.tar.zst
+    bytes=1176929122
+    sha=86233f069c3cdb3d8d9758cf9474dbffb5cab984987e4848941895989b2a810e
   else
     url=https://github.com/GHDD02/PocketLinux/releases/download/xfce-0.5.0-rc1/debian13-arm64-xfce.tar.zst
     bytes=916266446
@@ -52,18 +59,25 @@ elif [[ "$ID" == com.pocketlinux.app.xfce ]]; then
     [[ "${POCKETLINUX_XFCE_SHA256:-$sha}" == "$sha" ]] || { echo 'Wrong Xfce image for this APK'; exit 1; }
   fi
   [[ "$sha" =~ ^[0-9a-f]{64}$ && "$bytes" =~ ^[0-9]+$ ]]
-  sed -i 's/versionCode="4"/versionCode="6"/;s/versionName="0.4.0"/versionName="0.5.0-rc2"/' "$OUT/AndroidManifest.xml"
-  cp -R "$ROOT/desktop/xfce/defaults" "$OUT/apk/assets/xfce"
-  "$ROOT/scripts/desktop_assets.sh" "$OUT/apk/assets/xfce" "$ABI" --background-only
-  printf '%s\n' "$sha" "$bytes" "$url" > "$OUT/apk/assets/xfce.sha256"
-  sed -i 's|android:label="@string/app_name"|android:label="PocketLinux Xfce"|;s|@drawable/ic_launcher|@drawable/ic_xfce|;s|@style/App"|@style/Xfce"|' "$OUT/AndroidManifest.xml"
+  cp -R "$ROOT/desktop/$profile/defaults" "$OUT/apk/assets/$profile"
+  if [[ "$profile" == plasma ]]; then
+    if [[ "$ABI" == x86_64 ]]; then
+      sed -i '/^exec plasmashell/i /bin/sh /tmp/probe &' "$OUT/apk/assets/plasma/workspace"
+    fi
+    sed -i 's/versionCode="4"/versionCode="7"/;s/versionName="0.4.0"/versionName="0.6.0-rc1"/' "$OUT/AndroidManifest.xml"
+  else
+    sed -i 's/versionCode="4"/versionCode="6"/;s/versionName="0.4.0"/versionName="0.5.0-rc2"/' "$OUT/AndroidManifest.xml"
+    "$ROOT/scripts/desktop_assets.sh" "$OUT/apk/assets/xfce" "$ABI" --background-only
+  fi
+  printf '%s\n' "$sha" "$bytes" "$url" > "$OUT/apk/assets/$profile.sha256"
+  sed -i "s|android:label=\"@string/app_name\"|android:label=\"PocketLinux ${profile^}\"|;s|@drawable/ic_launcher|@drawable/ic_$profile|;s|@style/App\"|@style/Xfce\"|" "$OUT/AndroidManifest.xml"
 fi
 EXTRA_TESTS=()
 if [[ "$ABI" == x86_64 && "$ID" == com.pocketlinux.app.test ]]; then
   sed -i '/<\/manifest>/i\    <instrumentation android:name="com.pocketlinux.app.RestartTest" android:targetPackage="com.pocketlinux.app.test" />' "$OUT/AndroidManifest.xml"
   EXTRA_TESTS+=("$ROOT/tests/android/RestartTest.java")
 fi
-if [[ "$ID" != com.pocketlinux.app.xfce ]]; then
+if [[ -z "${profile:-}" ]]; then
   "$ROOT/scripts/desktop_assets.sh" "$OUT/apk/assets/desktop" "$ABI"
 fi
 "$BT/aapt2" compile --dir "$ROOT/app/res" -o "$OUT/res/compiled.zip"

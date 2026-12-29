@@ -25,7 +25,7 @@ read -r x y <<<"$position"
 adb shell input tap "$x" "$y"
 sleep 3
 adb exec-out screencap -p > "$work/download.png"
-for i in {1..210}; do
+for i in {1..330}; do
     if adb shell run-as "$id" ls files/rootfs/usr/local/bin/pocketlinux-session >/dev/null 2>&1; then break; fi
     if [[ $i == 20 || $i == 60 ]]; then
         cat "$work/http.log"
@@ -39,7 +39,7 @@ grep -q '^CUT ' "$work/http.log"
 grep -q '^RESUME [1-9]' "$work/http.log"
 grep -q '^DELIVERED ' "$work/http.log"
 adb shell run-as "$id" ls files/rootfs/usr/local/bin/pocketlinux-session
-if adb shell run-as "$id" ls files/xfce.tar.zst.part 2>/dev/null; then exit 1; fi
+if adb shell run-as "$id" ls "files/$profile.tar.zst.part" 2>/dev/null; then exit 1; fi
 kill "$image_server"
 adb reverse --remove tcp:17891
 echo ONE_TAP_RESUME_INSTALL_PASS

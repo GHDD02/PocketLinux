@@ -7,7 +7,9 @@ SDK="$ANDROID_HOME"
 export PATH="$SDK/platform-tools:$SDK/emulator:$SDK/cmdline-tools/latest/bin:$PATH"
 export ANDROID_SERIAL=emulator-5564
 export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
-xfce="${PLX_TEST_XFCE:-false}"
+profile=labwc
+if [[ "${PLX_TEST_XFCE:-false}" == true ]]; then profile=xfce; fi
+if [[ "${PLX_TEST_PLASMA:-false}" == true ]]; then profile=plasma; fi
 work="$RUNNER_TEMP/plx-emulator"
 mkdir -p "$ANDROID_AVD_HOME" "$work"
 id=com.pocketlinux.app.test
@@ -25,11 +27,11 @@ cleanup() {
     tail -25 "$work/avd.log"
     adb exec-out screencap -p > "$work/failure.png" || true
     if [[ -f "$work/http.log" ]]; then cat "$work/http.log"; fi
-    if [[ "$xfce" == true ]]; then
+    if [[ "$profile" != labwc ]]; then
       {
         timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/probe.log | tail -45 || true
         timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/office.log | tail -20 || true
-        timeout 10 adb logcat -d | grep -Ei 'firefox|segfault|soffice|libreoffice|oosplash|signal 11' | tail -30 || true
+        timeout 10 adb logcat -d | grep -Ei 'firefox|segfault|kwin|plasmashell|soffice|libreoffice|oosplash|signal 11' | tail -30 || true
       } | tee "$work/xfce-debug.txt"
     fi
     timeout 10 adb shell run-as "$id" cat files/pocketlinux.log || true
@@ -49,18 +51,20 @@ export POCKETLINUX_KEYSTORE="$work/test.keystore"
 keytool -genkeypair -keystore "$POCKETLINUX_KEYSTORE" -alias emitter -keyalg RSA \
   -storepass android -keypass android -validity 10 -dname "CN=Emulator Test"
 
-if [[ "$xfce" == true ]]; then
-  id=com.pocketlinux.app.xfce
-  docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive \
-    -v "$PWD/desktop/xfce:/profile:ro" -v "$PWD/tests/xfce:/test:ro" debian:trixie-slim \
+if [[ "$profile" != labwc ]]; then
+  id="com.pocketlinux.app.$profile"
+  docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive -e PROFILE="$profile" \
+    -v "$PWD/desktop/$profile:/profile:ro" -v "$PWD/tests:/test:ro" debian:trixie-slim \
     sh -ec 'apt-get update -qq
       xargs apt-get install -y --no-install-recommends < /profile/packages
       echo "ru_RU.UTF-8 UTF-8" > /etc/locale.gen
       locale-gen
       echo KEYMAP=us > /etc/vconsole.conf
       install -Dm755 /profile/pocketlinux-session /usr/local/bin/pocketlinux-session
-      install -Dm644 /test/probe.desktop /root/.config/autostart/probe.desktop
-      cp /test/probe /test/browser.html /tmp/
+      if [ "$PROFILE" = xfce ]; then
+        install -Dm644 /test/xfce/probe.desktop /root/.config/autostart/probe.desktop
+      fi
+      cp /test/$PROFILE/probe /test/xfce/browser.html /tmp/
       rm -f /etc/machine-id
       apt-get clean' > "$work/packages.log"
 else
@@ -82,7 +86,7 @@ fi
 docker export plx-test-image | zstd -1 -T2 -o "$work/root.tar.zst"
 
 archive_sha="$(sha256sum "$work/root.tar.zst" | cut -d' ' -f1)"
-POCKETLINUX_XFCE_SIZE="$(stat -c %s "$work/root.tar.zst")" POCKETLINUX_XFCE_SHA256="$archive_sha" scripts/build_apk.sh --emulator
+PLX_TEST_SIZE="$(stat -c %s "$work/root.tar.zst")" PLX_TEST_SHA256="$archive_sha" scripts/build_apk.sh --emulator
 timeout 120 adb wait-for-device
 timeout 150 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
 adb shell getprop ro.build.version.release
@@ -97,7 +101,7 @@ adb shell cmd locale set-app-locales "$id" --user 0 --locales ru-RU
 base="$(adb shell pm path "$id" | tr -d '\r' | sed -n 's/^package:\(.*\)\/base.apk$/\1/p')"
 [[ -n "$base" ]]
 lib="$base/lib/x86_64"
-if [[ "$xfce" == true ]]; then
+if [[ "$profile" != labwc ]]; then
   source tests/xfce/one-tap.sh
 else
   adb shell run-as "$id" mkdir -p files
@@ -109,7 +113,7 @@ timeout 12 adb shell "run-as $id $lib/libpocketlinux.so -v --root files/rootfs -
   >"$work/loader.log" 2>&1 || { tail -45 "$work/loader.log"; exit 1; }
 grep 'platform denied' "$work/loader.log" | sort | uniq -c || true
 echo ANDROID_SHELL_PASS
-if [[ "$xfce" != true ]]; then
+if [[ "$profile" == labwc ]]; then
   adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off
 fi
 for i in {1..35}; do
@@ -142,7 +146,7 @@ PY
   adb shell input tap "$x" "$y"
   sleep 1
 done
-if [[ "$xfce" == true ]]; then
+if [[ "$profile" != labwc ]]; then
   source tests/xfce/emulator.sh
   exit 0
 fi

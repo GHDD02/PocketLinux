@@ -63,6 +63,23 @@ public final class DesktopProfileTest {
         DesktopProfile.installXfce(xfce, assets);
         assert Files.readString(writer).equals("user launcher");
         assert Files.isRegularFile(xfce.resolve("root/.config/autostart/xfce-wallpaper.desktop"));
+        assert Releases.profile(Releases.PLASMA_ID).equals("plasma");
+        assert Releases.profile(Releases.XFCE_ID).equals("xfce");
+        assert Releases.profile("com.pocketlinux.app") == null;
+        var plasma = Files.createTempDirectory("plasma");
+        DesktopProfile.installPlasma(plasma, assets);
+        var runtime = plasma.resolve("run/pocket/plasma");
+        var prefs = plasma.resolve("root/.config/kdeglobals");
+        assert Files.readString(prefs).equals("plasma/kdeglobals");
+        assert Files.readString(runtime.resolve("session")).equals("plasma/session");
+        Files.writeString(prefs, "personal");
+        Files.createFile(runtime.resolve("session-ready"));
+        Files.writeString(runtime.resolve("workspace"), "old");
+        DesktopProfile.installPlasma(plasma, assets);
+        assert Files.readString(prefs).equals("personal");
+        assert Files.readString(runtime.resolve("workspace")).equals("plasma/workspace");
+        assert Files.notExists(runtime.resolve("session-ready"));
+        assert Files.notExists(plasma.resolve("root/.config/xfce4"));
         System.out.println("DesktopProfileTest PASS");
     }
 }

@@ -146,6 +146,7 @@
     <string name="update_turn_on">Turn on</string>
     <string name="program_broken">Could not verify the downloaded file. Try again.</string>
 
+    <string name="plasma_starting">Starting Debian 13 · KDE Plasma</string>
     <string name="xfce_starting">Starting Debian 13 · Xfce</string>
     <string name="xfce_download">Downloading Debian 13</string>
     <string name="xfce_unpack">Unpacking Debian 13</string>

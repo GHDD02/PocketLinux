@@ -56,16 +56,20 @@ final class Setup {
     private final Button cancelExtractBtn;
     private Button back;
 
-    private final boolean xfce;
+    private final String profile;
+    private final int requiredGB;
+    private final boolean automatic;
     private volatile boolean busy;
     private volatile boolean aborted;
     private volatile Process extractProc;
     private volatile ImageDownload image;
-    private static final long FREE_BYTES = 5_000_000_000L;
 
     Setup(Activity activity, Kernel kernel, Runnable done, Runnable cancel) {
         this.activity = activity;
-        xfce = Releases.XFCE_ID.equals(activity.getPackageName());
+        profile = Releases.profile(activity.getPackageName());
+        automatic = profile != null;
+        boolean plasma = "plasma".equals(profile);
+        requiredGB = plasma ? 6 : 5;
         this.kernel = kernel;
         this.done = done;
         this.cancel = cancel;
@@ -73,13 +77,13 @@ final class Setup {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(24);
-        box.setPadding(pad, xfce ? dp(16) : pad * 2, pad, pad);
+        box.setPadding(pad, automatic ? dp(16) : pad * 2, pad, pad);
         box.setBackgroundColor(activity.getColor(R.color.back));
 
         TextView title = new TextView(activity);
-        title.setText(xfce ? "PocketLinux Xfce" : "PocketLinux");
-        if (xfce) {
-            android.graphics.drawable.Drawable icon = activity.getDrawable(R.drawable.ic_xfce);
+        title.setText(plasma ? "PocketLinux Plasma" : automatic ? "PocketLinux Xfce" : "PocketLinux");
+        if (automatic) {
+            android.graphics.drawable.Drawable icon = activity.getDrawable(plasma ? R.drawable.ic_plasma : R.drawable.ic_xfce);
             icon.setBounds(0, 0, dp(40), dp(40));
             title.setCompoundDrawablesRelative(icon, null, null, null);
             title.setCompoundDrawablePadding(dp(12));
@@ -92,7 +96,8 @@ final class Setup {
 
         TextView sub = new TextView(activity);
         String arch = activity.getApplicationInfo().nativeLibraryDir.endsWith("/x86_64") ? "x86_64" : "ARM64";
-        sub.setText(xfce ? "Debian 13 (Trixie) " + arch + " · Xfce 4.20 · Wayland"
+        sub.setText(automatic ? "Debian 13 (Trixie) " + arch
+                + (plasma ? " · KDE Plasma 6.3 · Wayland" : " · Xfce 4.20 · Wayland")
                 : "Debian 13 (Trixie) ARM64 · Labwc · Wayland · ALSA");
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         sub.setTextColor(activity.getColor(R.color.faint));
@@ -101,7 +106,7 @@ final class Setup {
 
         status = new TextView(activity);
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        if (!xfce) status.setTypeface(Typeface.MONOSPACE);
+        if (!automatic) status.setTypeface(Typeface.MONOSPACE);
         status.setTextColor(activity.getColor(R.color.log_ink));
         status.setPadding(dp(12), dp(12), dp(12), dp(12));
         status.setBackgroundColor(activity.getColor(R.color.card));
@@ -127,8 +132,8 @@ final class Setup {
         buttons.setPadding(0, dp(20), 0, 0);
 
         downloadBtn = new Button(activity);
-        downloadBtn.setText(xfce ? "Установить Debian 13" : "Скачать Debian 13");
-        if (xfce) {
+        downloadBtn.setText(automatic ? "Установить Debian 13" : "Скачать Debian 13");
+        if (automatic) {
             downloadBtn.setAllCaps(false);
             downloadBtn.setTextColor(activity.getColor(R.color.on_accent));
             downloadBtn.setBackgroundTintList(android.content.res.ColorStateList.valueOf(activity.getColor(R.color.accent)));
@@ -142,12 +147,12 @@ final class Setup {
         buttons.addView(installBtn);
 
         pickBtn = new Button(activity);
-        pickBtn.setText(xfce ? "Выбрать архив Xfce" : "Выбрать архив");
+        pickBtn.setText("Выбрать архив");
         pickBtn.setOnClickListener(v -> {
             Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
             activity.startActivityForResult(i, PICK);
         });
-        if (xfce) {
+        if (automatic) {
             pickBtn.setText("Из файла");
             pickBtn.setAllCaps(false);
             pickBtn.setBackgroundColor(android.graphics.Color.TRANSPARENT);
@@ -175,7 +180,7 @@ final class Setup {
 
         Button report = new Button(activity);
         report.setText("Отчёт");
-        if (xfce) {
+        if (automatic) {
             report.setAllCaps(false);
             report.setBackgroundColor(android.graphics.Color.TRANSPARENT);
             report.setTextColor(activity.getColor(R.color.faint));
@@ -192,7 +197,7 @@ final class Setup {
         box.addView(buttons);
 
         refresh();
-        if (!xfce) Gpu.ask(activity, this::refresh);
+        if (!automatic) Gpu.ask(activity, this::refresh);
 
         root = new ScrollView(activity);
         root.setBackgroundColor(activity.getColor(R.color.back));
@@ -200,7 +205,7 @@ final class Setup {
     }
 
     private void refresh() {
-        if (xfce) {
+        if (automatic) {
             double free = activity.getFilesDir().getUsableSpace() / 1e9;
             try {
                 ImageDownload source = descriptor();
@@ -209,7 +214,7 @@ final class Setup {
                 String size = saved == 0 ? "Загрузка — " + source.size / 1_000_000 + " МБ."
                         : "Скачано " + saved / 1_000_000 + " из " + source.size / 1_000_000 + " МБ.";
                 status.setText("Приложение скачает Debian 13, проверит образ, распакует его и откроет рабочий стол.\n"
-                        + size + " Для установки нужно 5 ГБ. Свободно "
+                        + size + " Для установки нужно " + requiredGB + " ГБ. Свободно "
                         + String.format(Locale.ROOT, "%.1f ГБ.", free));
                 downloadBtn.setText(saved > 0 ? "Продолжить установку" : "Установить Debian 13");
             } catch (IOException | RuntimeException e) {
@@ -253,10 +258,10 @@ final class Setup {
     private void setBusy(boolean on, boolean indeterminate, String msg) {
         if (busy && !on) {
             kernel.endInstall();
-            if (xfce) SessionService.stop(activity);
+            if (automatic) SessionService.stop(activity);
         }
-        if (xfce && on && !busy) SessionService.startSetup(activity);
-        if (xfce) {
+        if (automatic && on && !busy) SessionService.startSetup(activity);
+        if (automatic) {
             root.setKeepScreenOn(on);
             downloadBtn.setVisibility(on ? View.GONE : View.VISIBLE);
             pickBtn.setVisibility(on ? View.GONE : View.VISIBLE);
@@ -303,19 +308,19 @@ final class Setup {
     }
 
     private File partial() {
-        return new File(activity.getFilesDir(), "xfce.tar.zst.part");
+        return new File(activity.getFilesDir(), profile + ".tar.zst.part");
     }
 
     private ImageDownload descriptor() throws IOException {
         try (BufferedReader r = new BufferedReader(new InputStreamReader(
-                activity.getAssets().open("xfce.sha256"), StandardCharsets.US_ASCII))) {
+                activity.getAssets().open(profile + ".sha256"), StandardCharsets.US_ASCII))) {
             String digest = r.readLine();
             long size = Long.parseLong(r.readLine());
             return new ImageDownload(r.readLine(), size, digest);
         }
     }
 
-    private void installXfce() {
+    private void installDesktop() {
         aborted = false;
         setBusy(true, false, "Подготовка установки…");
         new Thread(() -> {
@@ -325,8 +330,8 @@ final class Setup {
                 image = source;
                 kernel.rootfs.recover();
                 kernel.rootfs.clearStaging();
-                if (activity.getFilesDir().getUsableSpace() + Math.min(source.size, archive.length()) < FREE_BYTES)
-                    throw new IOException("Недостаточно места. Освободите 5 ГБ и повторите установку.");
+                if (activity.getFilesDir().getUsableSpace() + Math.min(source.size, archive.length()) < requiredGB * 1_000_000_000L)
+                    throw new IOException("Недостаточно места. Для установки нужно " + requiredGB + " ГБ.");
                 if (aborted) throw new IOException("cancelled");
                 source.fetch(archive, (got, total, stage) -> {
                     int percent = (int) (got * 100 / total);
@@ -349,14 +354,14 @@ final class Setup {
             } finally {
                 image = null;
             }
-        }, "xfce-install").start();
+        }, profile + "-install").start();
     }
 
     private void downloadAndInstall() {
         if (!beginInstall()) return;
         aborted = false;
-        if (xfce) {
-            installXfce();
+        if (automatic) {
+            installDesktop();
             return;
         }
         setBusy(true, true, "Загрузка manifest.json...");
@@ -436,7 +441,7 @@ final class Setup {
             setBusy(false, true, null);
             refresh();
             if (aborted) return;
-            if (xfce) status.setText("Установка остановлена. " + text);
+            if (automatic) status.setText("Установка остановлена. " + text);
             else Toast.makeText(activity, "Ошибка: " + text, Toast.LENGTH_LONG).show();
         });
     }
@@ -449,7 +454,7 @@ final class Setup {
     }
 
     private void runExtractSync(String archiveArg, Uri streamUri, String sha256) {
-        if (xfce) {
+        if (automatic) {
             // Verify the same digest during extraction for downloads and offline imports.
             try {
                 sha256 = descriptor().sha;
@@ -572,14 +577,14 @@ final class Setup {
         if (code == 0) {
             try {
                 kernel.rootfs.replace();
-                if (xfce && !partial().delete() && partial().exists())
+                if (automatic && !partial().delete() && partial().exists())
                     android.util.Log.w(Kernel.TAG, "Image cleanup deferred");
                 kernel.tidy();
                 main.post(() -> {
                     setBusy(false, true, null);
                     refresh();
                     if (activity.isDestroyed() || activity.isFinishing()) return;
-                    if (!xfce) Toast.makeText(activity, "Debian 13 rootfs установлен!", Toast.LENGTH_SHORT).show();
+                    if (!automatic) Toast.makeText(activity, "Debian 13 rootfs установлен!", Toast.LENGTH_SHORT).show();
                     done.run();
                 });
                 return;
@@ -597,7 +602,7 @@ final class Setup {
             if (kernel.rootfs.pending()) {
                 activity.recreate(); // Resume recovery before allowing another install or desktop launch.
             } else {
-                if (xfce) status.setText("Ошибка распаковки. " + errText);
+                if (automatic) status.setText("Ошибка распаковки. " + errText);
                 else Toast.makeText(activity, "Ошибка установки: " + errText, Toast.LENGTH_LONG).show();
             }
         });
@@ -634,7 +639,7 @@ final class Setup {
     void cancel() {
         aborted = true;
         ImageDownload source = image;
-        if (source != null) new Thread(source::cancel, "xfce-cancel").start();
+        if (source != null) new Thread(source::cancel, "automatic-cancel").start();
         Process p = extractProc;
         if (p != null) {
             p.destroy();
