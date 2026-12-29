@@ -107,3 +107,70 @@ jobs:
           path: ${{ runner.temp }}/plx-emulator/*.png
           if-no-files-found: ignore
           retention-days: 1
+
+  xfce-check:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[xfce-check]')
+    needs: ndk
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 18
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-runtime
+          path: build/ndk
+      - name: Select the last image built on this branch
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=xfce-arm64" | \
+            jq -r --arg branch "$GITHUB_REF_NAME" '[.artifacts[] | select(.expired==false and .workflow_run.head_repository_id==.workflow_run.repository_id and .workflow_run.head_branch==$branch)][0].workflow_run.id')
+          [[ "$run" =~ ^[0-9]+$ ]]
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          name: xfce-arm64
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.run }}
+          path: build/xfce
+      - name: Export small chunks for clients with limited download sizes
+        if: contains(github.event.head_commit.message, '[xfce-parts]')
+        run: |
+          mkdir -p build/parts
+          split -d -a 3 -b 8M build/xfce/debian13-arm64-xfce.tar.zst build/parts/part-
+          npm install --prefix build/parts --ignore-scripts --no-audit --no-fund @actions/artifact@2.3.2
+      - uses: actions/github-script@v8
+        if: contains(github.event.head_commit.message, '[xfce-parts]')
+        with:
+          script: |
+            const dir = require('path').resolve('build/parts')
+            const {DefaultArtifactClient} = require(dir + '/node_modules/@actions/artifact')
+            const client = new DefaultArtifactClient()
+            for (const name of require('fs').readdirSync(dir).filter(x=>/^part-\d+$/.test(x))) {
+              await client.uploadArtifact(name,[dir + '/' + name], dir, {compressionLevel:0,retentionDays:1})
+            }
+      - name: Run Xfce on the imported image with the ARM64 Android runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y cmake ninja-build zlib1g-dev python3-pil
+          chmod +x build/ndk/libpocketlinux.so
+          ./scripts/test_xfce_arm64.sh build/xfce build/ndk/libpocketlinux.so
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xfce-check
+          path: |
+            build/xfce-check/*.png
+            build/xfce/packages.tsv
+            build/xfce/manifest.json
+          retention-days: 3
