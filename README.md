@@ -4,7 +4,28 @@ PocketLinux runs an ARM64 Debian 13 (Trixie) userspace on the Android Linux kern
 
 This development branch starts from [PocketLinux v0.4.0](https://github.com/GHDD02/PocketLinux/releases/tag/v0.4.0). Changes here apply to builds from this branch. Existing release APKs retain their original installer and update behavior.
 
-## Install on Android
+## Debian 13 Xfce on Android
+
+**PocketLinux Xfce** (`com.pocketlinux.app.xfce`) has its own private data directory. It can coexist with PocketLinux and PocketLinux Test. Removing the app deletes its private Debian files.
+
+1. Save the matching APK and `debian13-arm64-xfce.tar.zst` on an ARM64 phone with Android 10 or later. Leave the archive compressed and allow about 5 GB of free space after downloading.
+2. Install the APK, open **PocketLinux Xfce** and tap **Выбрать архив Xfce**. Select the downloaded archive. Keep the app open during extraction. The APK checks the SHA-256 digest before activating the installation.
+3. Use **Applications** in the top panel for Thunar, Terminal and LibreOffice. The desktop uses the app language for Russian and the Debian default otherwise. The root account is simulated inside the app. Android permissions still apply to shared phone files at `/mnt/phone`.
+
+[The image recipe](scripts/make_xfce_rootfs.sh) uses mmdebstrap, signed [Debian repositories](desktop/xfce/sources.list) for Trixie, updates and security, and [an explicit package list](desktop/xfce/packages) including `task-xfce-desktop`. APT recommendations are optional. PocketLinux packages this userspace for Android, adds its launcher and device bridges, and starts the experimental Xfce 4.20 Wayland session with Labwc. Xfce supplies the panel, desktop, menus and settings. The Android kernel stays in control. There is no separate kernel boot, systemd as PID 1 or display manager login. The archive is a PocketLinux build, not a Debian installation ISO.
+
+To build a matching pair, use [the ARM64 workflow](.github/workflows/xfce.yml) and extract its `xfce-arm64` artifact into `build/xfce/`. Verify the archive and embed its digest in the separate APK.
+
+```bash
+(cd build/xfce && sha256sum -c debian13-arm64-xfce.tar.zst.sha256)
+POCKETLINUX_APP_ID=com.pocketlinux.app.xfce \
+POCKETLINUX_XFCE_SHA256="$(cut -d' ' -f1 build/xfce/debian13-arm64-xfce.tar.zst.sha256)" \
+  ./scripts/build_apk.sh
+```
+
+On a development branch, a push with `[xfce-image]` builds a new image. A subsequent push with `[xfce-check]` exercises the latest image artifact on that branch under the ARM64 Android runtime on Linux. Use `[xfce-test]` to test the Android service on an Android 16 x86_64 emulator with a separate Debian installation of the same package list. Both jobs collect screenshots for review.
+
+## Installing the Labwc edition
 
 Use an ARM64 device running Android 10 or later. For a side-by-side test, install **PocketLinux Test** (`com.pocketlinux.app.test`). It has a separate data directory. Uninstalling an app deletes its private Debian files.
 
@@ -15,7 +36,7 @@ Use an ARM64 device running Android 10 or later. For a side-by-side test, instal
 
 Desktop sessions use `HOME=/root`. With Android storage permission, Debian programs can access shared files at `/mnt/phone`. See [SECURITY.md](SECURITY.md) before enabling this.
 
-## Using the desktop
+## Using the Labwc edition
 
 Install a matching signed APK over PocketLinux Test to keep the current Debian image and files. The app supplies a Labwc desktop profile in `/run/pocket/desktop`. The app uses Russian panel labels for Russian Android app locales and English otherwise. Debian applications may have their own language settings.
 
@@ -70,4 +91,4 @@ Licensed under **GNU GPL v3.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 - Forked from [everettjf/PocketNT v0.2.5](https://github.com/everettjf/PocketNT/releases/tag/v0.2.5) (GPL-3.0).
 - Vendors single-file Zstandard decoder (`setup/third_party/zstddeclib.c`) from [facebook/zstd v1.5.7](https://github.com/facebook/zstd) (BSD-3-Clause / GPL-2.0).
 - Android launcher icon robot attribution: CC BY 3.0.
-- The APK includes the Debian Trixie build of [swaybg](https://github.com/swaywm/swaybg). Its copyright and license text are packaged at `assets/desktop/swaybg-copyright`. The original background is [Horizon](artwork/horizon.svg).
+- The Labwc APK includes the Debian Trixie build of [swaybg](https://github.com/swaywm/swaybg). Its copyright and license text are packaged at `assets/desktop/swaybg-copyright`. The original background is [Horizon](artwork/horizon.svg).

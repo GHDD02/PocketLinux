@@ -11,7 +11,11 @@ done
 xfconf-query -c xfce4-panel -l | grep -q '^/panels'
 xfconf-query -c xfce4-desktop -lv | grep -E 'image|style' || true
 echo "LANG=$LANG"
-xfce4-mime-helper --query WebBrowser || true
+grep -qx WebBrowser=netsurf "$HOME/.config/xfce4/helpers.rc"
+wlr-randr > /tmp/xfce-output
+grep -q '^WL-1 ' /tmp/xfce-output
+wallpaper=$(xfconf-query -c xfce4-desktop -p /backdrop/screen0/monitorWL-1/workspace0/last-image)
+test -s "$wallpaper"
 
 echo ready > /tmp/xfce-ready
 while [ ! -f /tmp/show-files ]; do sleep 1; done

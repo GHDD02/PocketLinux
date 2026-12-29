@@ -30,3 +30,13 @@ cmp desktop/xfce/pocketlinux-session "$r/usr/local/bin/pocketlinux-session"
   echo XFCE_ARM64_PACKAGES_PASS'
 PYTHONPATH="$PWD/tests/stage2" timeout 120 /usr/bin/python3 -B tests/xfce/arm64.py \
     "$build" "$r" "$runtime" "$PWD/build/xfce-check"
+# The disposable image still has its stock sources and the host's session DNS.
+timeout 150 "$runtime" --root "$r" -- /bin/bash -ec '
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get -o Acquire::Languages=none --error-on=any update
+  apt-get -o Dpkg::Use-Pty=0 -y --no-install-recommends install hello
+  test "$(LC_ALL=C /usr/bin/hello)" = "Hello, world!"
+  apt-get -o Dpkg::Use-Pty=0 -y purge hello
+  test -z "$(dpkg --audit)"
+  apt-get check
+  echo XFCE_ARM64_APT_MIRRORS_PASS'

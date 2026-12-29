@@ -4,10 +4,10 @@
     <property name="single-workspace-mode" type="bool" value="true"/>
     <property name="single-workspace-number" type="int" value="0"/>
     <property name="screen0" type="empty">
-      <property name="monitorUnknown" type="empty">
+      <property name="monitorWL-1" type="empty">
         <property name="workspace0" type="empty">
           <property name="image-style" type="int" value="5"/>
-          <property name="last-image" type="string" value="/usr/share/backgrounds/xfce/xfce-blue.jpg"/>
+          <property name="last-image" type="string" value="/usr/share/desktop-base/ceratopsian-theme/wallpaper/contents/images/1920x1080.svg"/>
         </property>
       </property>
     </property>
