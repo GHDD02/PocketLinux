@@ -1,0 +1,16 @@
+#!/bin/sh
+# Debian's Xfce 4.20 Wayland session runs its own Labwc compositor.
+# PocketLinux supplies the outer display and the Android device bridges.
+set -eu
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/0}"
+export WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-pocket}"
+export WLR_BACKENDS=wayland WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=XFCE DESKTOP_SESSION=xfce
+export XDG_CONFIG_DIRS=/etc/xdg GDK_BACKEND=wayland,x11
+export QT_QPA_PLATFORM=wayland MOZ_ENABLE_WAYLAND=1
+export XKB_DEFAULT_LAYOUT=us
+if [ "${POCKETLINUX_LANGUAGE:-}" = ru ]; then export LANG=ru_RU.UTF-8; fi
+mkdir -p "$XDG_RUNTIME_DIR" "$HOME/.cache"
+chmod 700 "$XDG_RUNTIME_DIR"
+dbus-uuidgen --ensure=/etc/machine-id
+exec /usr/bin/startxfce4 --wayland
