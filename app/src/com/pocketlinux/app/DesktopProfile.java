@@ -44,7 +44,12 @@ final class DesktopProfile {
         seed(runtime, "solstice.png", profile);
         for (String name : new String[]{"kdeglobals", "kwinrc", "baloofilerc", "kscreenlockerrc"})
             seed(config, name, profile);
-        seedExecutable(directory(directory(directory(root, "usr"), "local"), "bin"), "libreoffice", profile);
+        seed(directory(config, "gtk-3.0"), "settings.ini", profile);
+        Path usr = directory(root, "usr");
+        Path firefox = directory(directory(usr, "lib"), "firefox-esr");
+        Path defaults = directory(directory(firefox, "browser"), "defaults");
+        seed(directory(defaults, "preferences"), "pocketlinux.js", profile);
+        seedExecutable(directory(directory(usr, "local"), "bin"), "libreoffice", profile);
     }
 
     /** Seed only missing preferences. The panel, menus and desktop come from Xfce. */

@@ -31,7 +31,7 @@ apps.writeConfig("launchers", [
     "applications:org.kde.dolphin.desktop", "applications:firefox-esr.desktop",
     "applications:org.kde.konsole.desktop", "applications:org.kde.kate.desktop",
     "applications:libreoffice-writer.desktop", "applications:org.kde.gwenview.desktop",
-    "applications:org.kde.discover.desktop", "applications:systemsettings.desktop"
+    "applications:org.kde.okular.desktop", "applications:systemsettings.desktop"
 ]);
 if (apps && clock) {
     for (var i = 0; i < previous.length; ++i) previous[i].remove();

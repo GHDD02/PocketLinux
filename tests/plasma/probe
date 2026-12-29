@@ -7,9 +7,14 @@ gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell \
   --method org.kde.PlasmaShell.evaluateScript 'print(panels().map(function(p) {return p.location+":"+p.widgetIds.length}).join(","))' >/tmp/layout
 cat /tmp/layout
 grep -q 'top:' /tmp/layout && grep -q 'bottom:' /tmp/layout || exit 1
+echo "Menu: $XDG_MENU_PREFIX"
+test -s "/etc/xdg/menus/${XDG_MENU_PREFIX}applications.menu"
+for app in org.kde.dolphin firefox-esr org.kde.konsole org.kde.kate libreoffice-writer org.kde.gwenview org.kde.okular systemsettings; do
+    test -s "/usr/share/applications/$app.desktop" || echo "Missing desktop entry $app"
+done
 touch /tmp/plasma-ready
 while [ ! -f /tmp/show-files ]; do sleep 1; done
-dolphin /root &
+if [ ! -f /tmp/test-dock ]; then dolphin /root & fi
 while [ ! -f /tmp/show-term ]; do sleep 1; done
 konsole --separate -e /bin/bash -c 'cat /etc/debian_version; touch /tmp/term-ready; exec /bin/bash' &
 while [ ! -f /tmp/show-firefox ]; do sleep 1; done

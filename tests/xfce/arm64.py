@@ -22,6 +22,7 @@ def run(build, root, runtime, output, profile=Path("xfce")):
     shutil.copyfile(here / 'browser.html', tmp / 'browser.html')
     shutil.copyfile(here.parent / profile / 'probe', tmp / 'probe')
     if plasma:
+        (tmp / 'test-dock').touch()
         script = adapter / 'workspace'
         script.write_text(script.read_text().replace('exec plasmashell', '/bin/sh /tmp/probe &\nexec plasmashell'))
     else:
@@ -85,6 +86,9 @@ def run(build, root, runtime, output, profile=Path("xfce")):
             for app in ('files', 'term', 'web', 'firefox', 'office'):
                 if plasma and app == 'web':
                     continue
+                if plasma and app == 'files':
+                    # Use the real first launcher in the floating, eight-icon dock.
+                    link.sendall(b'm 368 505 0\nm 368 505 1\nm 368 505 0\n')
                 (tmp / ('show-' + app)).touch()
                 pump(10 if app in ('web', 'office') else 5)
                 current = capture(app)
