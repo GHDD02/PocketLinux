@@ -293,6 +293,11 @@ void fakeroot_patch_statx(const char* host_path, int fd, bool nofollow, KernelSt
 }
 
 long sys_fakeroot_fchmodat(int dirfd, const char* guest_path, uint32_t mode, int flags) {
+    if (flags & ~(AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW)) return -EINVAL;
+    if ((flags & AT_EMPTY_PATH) && guest_path && !*guest_path) {
+        if (dirfd == AT_FDCWD) guest_path = ".";
+        else return sys_fakeroot_fchmod(dirfd, mode, true);
+    }
     bool nofollow = (flags & AT_SYMLINK_NOFOLLOW) != 0;
     char host[kMaxPath];
     bool pass = false;
@@ -321,7 +326,7 @@ long sys_fakeroot_fchmodat(int dirfd, const char* guest_path, uint32_t mode, int
     return r < 0 ? r : 0;
 }
 
-long sys_fakeroot_fchmod(int fd, uint32_t mode) {
+long sys_fakeroot_fchmod(int fd, uint32_t mode, bool empty_path) {
     if (!g_state.fakeroot || !private_fd(fd)) return raw_syscall2(__NR_fchmod, fd, mode & 07777u);
     KernelStat st{};
     if (!get_base_stat(nullptr, fd, false, st)) return -EBADF;
@@ -335,8 +340,18 @@ long sys_fakeroot_fchmod(int fd, uint32_t mode) {
     uint32_t ftype = (x.mode ? x.mode : st.st_mode) & S_IFMT;
     x.mode = ftype | (mode & 07777u);
     long r = write_xattr(nullptr, fd, false, x);
+    uint32_t physical = safe_host_mode(st.st_mode, mode);
+    if (r == -EBADF && empty_path && !S_ISLNK(st.st_mode)) {
+        // fchmodat2 accepts O_PATH descriptors, unlike plain fchmod.
+        char link[64];
+        proc_fd(fd, link);
+        r = raw_syscall5(__NR_setxattr, reinterpret_cast<long>(link),
+                         reinterpret_cast<long>(kPlxStatXattr), reinterpret_cast<long>(&x), sizeof(x), 0);
+        raw_syscall3(__NR_fchmodat, AT_FDCWD, reinterpret_cast<long>(link), physical);
+    } else {
+        raw_syscall2(__NR_fchmod, fd, physical);
+    }
     ignore_enotsup(r);
-    raw_syscall2(__NR_fchmod, fd, safe_host_mode(st.st_mode, mode));
     return r < 0 ? r : 0;
 }
 

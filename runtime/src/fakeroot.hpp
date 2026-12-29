@@ -26,7 +26,7 @@ void fakeroot_patch_kstat(const char* host_path, int fd, bool is_lstat, KernelSt
 void fakeroot_patch_statx(const char* host_path, int fd, bool nofollow, KernelStatx* stx);
 
 long sys_fakeroot_fchmodat(int dirfd, const char* guest_path, uint32_t mode, int flags);
-long sys_fakeroot_fchmod(int fd, uint32_t mode);
+long sys_fakeroot_fchmod(int fd, uint32_t mode, bool empty_path = false);
 long sys_fakeroot_fchownat(int dirfd, const char* guest_path, uint32_t uid, uint32_t gid, int flags);
 long sys_fakeroot_fchown(int fd, uint32_t uid, uint32_t gid, bool empty_path = false);
 long sys_fakeroot_mknodat(int dirfd, const char* guest_path, uint32_t mode, uint64_t dev);

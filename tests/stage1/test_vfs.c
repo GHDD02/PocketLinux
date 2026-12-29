@@ -70,10 +70,23 @@ static void check_metadata(void) {
     fd = open("new", O_WRONLY | O_CREAT | O_APPEND, 0400);
     CHECK(fd >= 0);
     CHECK(fstat(fd, &st) == 0 && (st.st_mode & 07777) == 0640 && st.st_uid == 123 && st.st_gid == 456);
+#ifdef SYS_fchmodat2
+    // Debian systemd-sysusers copies permissions to an already open file.
+    CHECK(syscall(SYS_fchmodat2, fd, "", 0600, AT_EMPTY_PATH) == 0);
+    CHECK(fstat(fd, &st) == 0 && (st.st_mode & 07777) == 0600 && st.st_uid == 123);
+    CHECK(syscall(SYS_fchmodat2, fd, "", 0640, AT_EMPTY_PATH) == 0);
+    CHECK(syscall(SYS_fchmodat2, fd, "", 0666, 0) == -1 && errno == ENOENT);
+    CHECK(syscall(SYS_fchmodat2, -1, "", 0600, AT_EMPTY_PATH) == -1 && errno == EBADF);
+#endif
     close(fd);
     fd = open("new", O_PATH);
     CHECK(fd >= 0);
     CHECK(fstatat(fd, "", &st, AT_EMPTY_PATH) == 0 && st.st_uid == 123 && st.st_gid == 456);
+#ifdef SYS_fchmodat2
+    CHECK(syscall(SYS_fchmodat2, fd, "", 0470, AT_EMPTY_PATH) == 0);
+    CHECK(stat("new", &st) == 0 && (st.st_mode & 07777) == 0470);
+    CHECK(fchmod(fd, 0644) == -1 && errno == EBADF);
+#endif
     CHECK(fchownat(fd, "", 890, (gid_t)-1, AT_EMPTY_PATH) == 0);
     CHECK(stat("new", &st) == 0 && st.st_uid == 890 && st.st_gid == 456);
     close(fd);
