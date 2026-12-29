@@ -33,9 +33,10 @@ public final class ImageDownloadTest {
                         + (image.length - 1) + "/" + image.length);
             }
             response.getResponseHeaders().set("Connection", "close");
-            response.sendResponseHeaders(offset == 0 ? 200 : 206, image.length - offset);
+            boolean cut = path.equals("/cut") && offset == 0;
+            response.sendResponseHeaders(offset == 0 ? 200 : 206, cut ? 0 : image.length - offset);
             try (var body = response.getResponseBody()) {
-                int amount = path.equals("/cut") && offset == 0 ? 180000 : image.length - offset;
+                int amount = cut ? 180000 : image.length - offset;
                 body.write(image, offset, amount);
             } catch (IOException expected) {
                 // Incomplete response or client cancellation.

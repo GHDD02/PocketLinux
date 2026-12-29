@@ -131,20 +131,34 @@ jobs:
           name: android-runtime
           path: build/ndk
       - name: Select the last image built on this branch
+        if: "!contains(github.event.head_commit.message, '[xfce-release]')"
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=xfce-arm64" | \
             jq -r --arg branch "$GITHUB_REF_NAME" '[.artifacts[] | select(.expired==false and .workflow_run.head_repository_id==.workflow_run.repository_id and .workflow_run.head_branch==$branch)][0].workflow_run.id')
+          if [[ "$run" == null ]]; then exit 0; fi
           [[ "$run" =~ ^[0-9]+$ ]]
           echo "run=$run" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
+        if: steps.source.outputs.run != ''
         with:
           name: xfce-arm64
           github-token: ${{ github.token }}
           run-id: ${{ steps.source.outputs.run }}
           path: build/xfce
+      - name: Download the published image through the APK's installer when no CI image is selected
+        if: steps.source.outputs.run == ''
+        run: |
+          base=https://github.com/GHDD02/PocketLinux/releases/download/xfce-0.5.0-rc1
+          mkdir -p build/xfce build/installer
+          for file in PocketLinux-Xfce-arm64.apk manifest.json packages.tsv; do
+            curl -fsSL --retry 3 "$base/$file" -o "build/xfce/$file"
+          done
+          echo 'f1c392dbdd26410032573b6095ebaf515209e6e9548f6c08bc53afabf97cb9c6  build/xfce/PocketLinux-Xfce-arm64.apk' | sha256sum -c
+          javac --release 17 -sourcepath app/src -d build/installer tests/xfce/FetchRelease.java
+          java -cp build/installer com.pocketlinux.app.FetchRelease build/xfce "$base"
       - name: Run Xfce on the imported image with the ARM64 Android runtime
         run: |
           sudo apt-get update -qq
