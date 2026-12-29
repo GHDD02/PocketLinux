@@ -41,6 +41,9 @@ final class DesktopProfile {
         Path local = directory(directory(root, "usr"), "local");
         seedExecutable(directory(local, "bin"), "libreoffice", source);
         seed(runtime, "background", source);
+        Files.deleteIfExists(runtime.resolve("session-ready"));
+        seed(runtime, "check-session", source);
+        seed(directory(config.getParent(), "autostart"), "xfce-ready.desktop", source);
         seed(directory(directory(home, ".config"), "autostart"), "xfce-wallpaper.desktop", source);
     }
 

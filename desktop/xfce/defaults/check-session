@@ -1,0 +1,30 @@
+#!/bin/sh
+# Invoked by the real Xfce autostart, in the new session's D-Bus environment.
+set -eu
+cd /run/pocket/xfce
+[ "$XDG_CURRENT_DESKTOP" = XFCE ] && [ "$XDG_SESSION_TYPE" = wayland ] || exit 1
+# Ping by unique owner. Do not autostart a missing component while checking it.
+responds() {
+    owner=$(gdbus call --session --timeout 2 --dest org.freedesktop.DBus \
+        --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.GetNameOwner "$1" 2>/dev/null) || return 1
+    owner=$(printf '%s' "$owner" | cut -d "'" -f 2)
+    gdbus call --session --timeout 2 --dest "$owner" --object-path / \
+        --method org.freedesktop.DBus.Peer.Ping >/dev/null 2>&1
+}
+last=
+for i in $(seq 1 120); do
+    stage=ready
+    for component in org.xfce.SessionManager org.xfce.Panel org.xfce.xfdesktop; do
+        if ! responds "$component"; then stage="$component"; break; fi
+    done
+    if [ "$stage" != "$last" ]; then
+        echo "[xfce] $stage" >&2
+        last=$stage
+    fi
+    if [ "$stage" = ready ]; then
+        touch session-ready
+        exit 0
+    fi
+    sleep 1
+done
+exit 1

@@ -1,0 +1,28 @@
+name: Prepare Xfce preview
+on:
+  push:
+    branches: [development/debian13-foundation]
+permissions:
+  contents: read
+jobs:
+  image:
+    if: contains(github.event.head_commit.message, '[xfce-stage-image]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: xfce-arm64
+          github-token: ${{ github.token }}
+          run-id: 52429412280
+      - name: Verify the exact Debian build and stage it in the draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo '466e511c377cb232e9fc269c1728fb9355ad1e53d8ee9df880c514198031c942  debian13-arm64-xfce.tar.zst' | sha256sum -c
+          test "$(gh release view xfce-0.5.0-rc1 --json isDraft --jq .isDraft)" = true
+          gh release upload xfce-0.5.0-rc1 debian13-arm64-xfce.tar.zst manifest.json packages.tsv

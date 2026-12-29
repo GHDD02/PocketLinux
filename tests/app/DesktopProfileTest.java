@@ -45,8 +45,13 @@ public final class DesktopProfileTest {
         assert Files.isRegularFile(xfce.resolve("root/.local/share/xfce4/helpers/netsurf.desktop"));
         var background = config.resolve("xfconf/xfce-perchannel-xml/xfce4-desktop.xml");
         Files.writeString(background, "personal");
+        var ready = xfce.resolve("run/pocket/xfce/session-ready");
+        Files.createFile(ready);
         DesktopProfile.installXfce(xfce, file -> {throw new AssertionError("overwriting preferences");});
         assert Files.readString(background).equals("personal");
+        assert Files.notExists(ready);
+        assert Files.isRegularFile(ready.resolveSibling("check-session"));
+        assert Files.isRegularFile(xfce.resolve("root/.config/autostart/xfce-ready.desktop"));
         assert Files.notExists(xfce.resolve("run/pocket/desktop"));
         assert Files.isExecutable(xfce.resolve("run/pocket/xfce/swaybg"));
         var writer = xfce.resolve("usr/local/bin/libreoffice");

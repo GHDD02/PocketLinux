@@ -65,13 +65,14 @@ def run(build, root, runtime, output):
                     time.sleep(0.1)
             link.sendall(b'z 1170 540\n')
             for _ in range(90):
-                if (tmp / 'xfce-ready').is_file():
+                if (tmp / 'xfce-ready').is_file() and (root / 'run/pocket/xfce/session-ready').is_file():
                     break
                 pump(0.5)
             pump(4)
             prev = capture('desktop')
             background = prev
             assert (tmp / 'xfce-ready').is_file(), 'Xfce autostart failed'
+            assert (root / 'run/pocket/xfce/session-ready').is_file(), 'Xfce did not respond on D-Bus'
             for app in ('files', 'term', 'web', 'office'):
                 (tmp / ('show-' + app)).touch()
                 pump(10 if app in ('web', 'office') else 5)

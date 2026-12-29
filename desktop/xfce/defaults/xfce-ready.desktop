@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=PocketLinux startup check
+Name[ru]=Проверка запуска PocketLinux
+Exec=/bin/sh /run/pocket/xfce/check-session
+OnlyShowIn=XFCE;
+NoDisplay=true
