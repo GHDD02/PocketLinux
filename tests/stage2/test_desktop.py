@@ -26,8 +26,15 @@ foot -o colors.background=175c73 /bin/sh -c '
 """
 
 
-def run(build, root, android_runtime=None, terminal=False):
-    if terminal:
+def run(build, root, android_runtime=None, terminal=False, profile=False):
+    started = time.monotonic()
+    if profile:
+        width, height, dpi = 1170, 540, 192
+        options = ["--desktop-language", "ru", "--log", root.parent / "profile.log"]
+        marker = root / "tmp/profile-check"
+        if marker.exists():
+            raise RuntimeError("expected an unused profile test image")
+    elif terminal:
         width, height, dpi = 2340, 1080, 192
         options = ["--terminal", "--log", root.parent / "terminal.log"]
         marker = root / "tmp/terminal-check"
@@ -91,6 +98,28 @@ def run(build, root, android_runtime=None, terminal=False):
                             fb.close()
                         fb = mmap.mmap(fds[0], offset + height * stride, access=mmap.ACCESS_READ)
                         os.close(fds.pop(0))
+                if profile:
+                    if not shell or fb is None:
+                        continue
+                    pixels = fb[offset:offset + height * stride]
+                    if not sent:
+                        panel = pixels[-48 * stride:]
+                        # Actual launcher and blue background, not just "h".
+                        if (panel.count(b"\xd3\xe3\x63") < 400 or
+                                pixels[:height * stride // 2].count(b"\x00\x00\x00") > 5000):
+                            continue
+                        print(f"PROFILE_FRAME_PASS {width}x{height} {time.monotonic()-started:.3f}s", flush=True)
+                        # Click the visible Terminal button, then use Bash.
+                        link.sendall(b"m 240 517 0\nm 240 517 1\nm 240 517 0\n")
+                        sent = True
+                    elif not resizing and pixels.count(b"\x38\x22\x10") > 4096:
+                        time.sleep(0.35)
+                        link.sendall(b"t echo works > /tmp/profile-check\nk 13 1\nk 13 0\n")
+                        resizing = True
+                    elif resizing and marker.exists() and marker.read_text() == "works\n":
+                        print("PROFILE_TERMINAL_CLICK_PASS", flush=True)
+                        return
+                    continue
                 if terminal:
                     if shell and not sent and fb is not None and fb[:].count(b"\x73\x5c\x17") > 4096:
                         # Foot can paint its first background before Bash has
@@ -155,5 +184,7 @@ if __name__ == "__main__":
     run(build, root, runtime)
     if runtime:
         run(build, root, runtime, terminal=True)
+        if (root / "run/pocket/desktop/swaybg").exists():
+            run(build, root, runtime, profile=True)
     if any((root / "run/user/0").glob("plx-x11-*")):
         raise RuntimeError("session Xauthority directory remained after shutdown")

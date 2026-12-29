@@ -136,7 +136,7 @@ apt_mirror() {
 }
 test ! -e /usr/bin/hello
 apt_mirror update --error-on=any
-apt_mirror install --no-install-recommends hello git python3 build-essential
+apt_mirror install --no-install-recommends hello git python3 build-essential netsurf-gtk
 test "$(LC_ALL=C /usr/bin/hello)" = "Hello, world!"
 dpkg-query -W hello
 apt_mirror purge hello
@@ -147,7 +147,7 @@ MIRROR
   # The first process tree has exited. Verify packages and files in two
   # fresh launches, using the exact Android runtime if supplied by CI.
   timeout 60 "$guest" --root "$RFS" -- /bin/bash -eu -s <<'TOOLS'
-dpkg-query -W git python3 build-essential
+dpkg-query -W git python3 build-essential netsurf-gtk
 dir=$(mktemp -d /root/project.XXXXXXXX)
 cd "$dir"
 git init -q
@@ -176,6 +176,7 @@ if "$desktop"; then
       /usr/bin/id -u
       exec dbus-run-session -- dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames'
     echo NDK_DBUS_PASS
+    "$ROOT/scripts/desktop_assets.sh" "$RFS/run/pocket/desktop" arm64-v8a
     python3 -B "$ROOT/tests/stage2/test_desktop.py" "$BUILD" "$RFS" "$PLX_ANDROID_RUNTIME"
   fi
   python3 -B "$ROOT/tests/stage2/test_desktop.py" "$BUILD" "$RFS"

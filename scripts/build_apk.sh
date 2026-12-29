@@ -45,6 +45,7 @@ if [[ "$ABI" == x86_64 ]]; then
   sed -i '/<\/manifest>/i\    <instrumentation android:name="com.pocketlinux.app.RestartTest" android:targetPackage="com.pocketlinux.app.test" />' "$OUT/AndroidManifest.xml"
   EXTRA_TESTS+=("$ROOT/tests/android/RestartTest.java")
 fi
+"$ROOT/scripts/desktop_assets.sh" "$OUT/apk/assets/desktop" "$ABI"
 "$BT/aapt2" compile --dir "$ROOT/app/res" -o "$OUT/res/compiled.zip"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" \
   --manifest "$OUT/AndroidManifest.xml" --rename-manifest-package "$ID" --java "$OUT/gen" \
@@ -74,7 +75,7 @@ if [[ "$ABI" == arm64-v8a ]]; then "$ROOT/scripts/check_elf_pages.py" "$OUT/apk/
 
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
 (cd "$OUT/dex" && zip -q -X "$OUT/unsigned.apk" classes.dex)
-(cd "$OUT/apk" && zip -q -X -r "$OUT/unsigned.apk" lib)
+(cd "$OUT/apk" && zip -q -X -r "$OUT/unsigned.apk" lib assets)
 
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 KS="${POCKETLINUX_KEYSTORE:-$HOME/.android/debug.keystore}"

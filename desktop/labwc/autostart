@@ -1,0 +1,16 @@
+#!/bin/sh
+# Use Wayland's background layer. Never replace the user's Labwc autostart.
+ui=/run/pocket/desktop
+mkdir -p "$HOME/.cache"
+wall="$ui/horizon.png"
+if [ -f "$HOME/.config/pocketlinux/wallpaper.png" ]; then
+    wall="$HOME/.config/pocketlinux/wallpaper.png"
+fi
+"$ui/swaybg" -i "$wall" -m fill -c '#163451' > /tmp/pocket-wallpaper.log 2>&1 &
+if [ -d "$HOME/.config/waybar" ]; then
+    waybar >/tmp/waybar.log 2>&1 &
+else
+    config="$ui/waybar/config.jsonc"
+    if [ "$POCKETLINUX_LANGUAGE" = ru ]; then config="$ui/waybar/config-ru.jsonc"; fi
+    waybar -c "$config" -s "$ui/waybar/style.css" >/tmp/waybar.log 2>&1 &
+fi

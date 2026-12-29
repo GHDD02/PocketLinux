@@ -102,6 +102,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: android-screen
-          path: ${{ runner.temp }}/plx-emulator/frame.png
+          path: ${{ runner.temp }}/plx-emulator/*.png
           if-no-files-found: ignore
           retention-days: 1

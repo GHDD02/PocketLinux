@@ -1,0 +1,27 @@
+#!/bin/sh
+# Older Debian images include curl but no graphical browser. Installation
+# is optional and happens in a visible terminal with APT signature checks.
+if command -v firefox-esr >/dev/null; then exec firefox-esr; fi
+if command -v firefox >/dev/null; then exec firefox; fi
+if command -v netsurf-gtk >/dev/null; then exec netsurf-gtk https://www.debian.org/; fi
+if [ "$1" != install ]; then
+    exec foot -T PocketLinux /bin/sh "$0" install
+fi
+if [ "$POCKETLINUX_LANGUAGE" = ru ]; then
+    printf '%s\n' 'В этой системе ещё нет браузера.' \
+       'NetSurf подходит для простых сайтов. Поддержка JavaScript ограничена.' \
+       'Обновить список пакетов и установить NetSurf из репозитория Debian?' \
+       'Будет использован интернет. Для установки введите y и нажмите Enter.'
+else
+    printf '%s\n' 'No browser is installed. NetSurf is a lightweight browser with limited JavaScript.' \
+       'Refresh package lists and download NetSurf from Debian using your connection?' \
+       'Type y and press Enter to install.'
+fi
+read -r answer || exit 0
+case "$answer" in y|Y|да|Да) ;; *) exit 0 ;; esac
+if apt-get update --error-on=any && apt-get install -y --no-install-recommends --no-remove netsurf-gtk; then
+    exec netsurf-gtk https://www.debian.org/
+fi
+printf '\n%s\n' 'APT failed. Enter ↵'
+read -r ignored
+exit 1

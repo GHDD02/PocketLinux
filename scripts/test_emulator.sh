@@ -24,6 +24,9 @@ cleanup() {
     tail -25 "$work/avd.log"
     timeout 10 adb shell run-as "$id" cat files/pocketlinux.log || true
     timeout 10 adb shell run-as "$id" cat files/rootfs/tmp/waybar.log || true
+    for app in menu files wallpaper; do
+      timeout 10 adb shell run-as "$id" cat "files/rootfs/tmp/pocket-$app.log" | tail -10 || true
+    done
     timeout 10 adb logcat -d -b crash | tail -35 || true
     timeout 10 adb logcat -d -t 2000 | grep -Ei 'PocketLinux|avc: denied|fatal signal|AndroidRuntime|seccomp' | tail -50 || true
   fi
@@ -42,7 +45,7 @@ scripts/build_apk.sh --emulator
 docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive debian:trixie-slim \
   sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends \
     labwc waybar foot dbus-x11 dbus-daemon dbus-bin fonts-dejavu-core xkb-data xwayland \
-    adwaita-icon-theme wlr-randr curl ca-certificates && apt-get clean' > "$work/packages.log"
+    adwaita-icon-theme wlr-randr curl ca-certificates fuzzel pcmanfm netsurf-gtk && apt-get clean' > "$work/packages.log"
 curl -fsSL --retry 3 https://github.com/GHDD02/PocketLinux/releases/download/v0.4.0/debian13-arm64-labwc.tar.zst \
   -o "$work/arm64.tar.zst"
 echo "2960dc06fdbc88f596c8c41a740d4af936c10f7764b6d07e1d86ae220eb1fea1  $work/arm64.tar.zst" | sha256sum -c
@@ -57,9 +60,12 @@ timeout 150 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\
 adb shell getprop ro.build.version.release
 adb shell getenforce
 adb shell input keyevent 82
+adb shell wm size 1080x2340
+adb shell wm density 448
 # A fresh AVD may dim the entire surface behind the immersive-mode tutorial.
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -g build/emulator-apk/PocketLinux.apk
+adb shell cmd locale set-app-locales "$id" --user 0 --locales ru-RU
 base="$(adb shell pm path "$id" | tr -d '\r' | sed -n 's/^package:\(.*\)\/base.apk$/\1/p')"
 [[ -n "$base" ]]
 lib="$base/lib/x86_64"
@@ -87,7 +93,7 @@ for i in 1 2; do
 import re, sys, xml.etree.ElementTree as ET
 nodes = list(ET.parse(sys.argv[1]).iter('node'))
 texts = {n.get('text', '').lower() for n in nodes}
-for title, label in [('viewing full screen', 'got it'), ('vulkan is unavailable', 'continue')]:
+for title, label in [('viewing full screen', 'got it'), ('vulkan is unavailable', 'continue'), ('vulkan недоступен', 'продолжить')]:
     if title not in texts:
         continue
     for node in nodes:
@@ -111,12 +117,46 @@ frame = Image.open(sys.argv[1]).convert("RGB")
 colors = frame.getcolors(frame.width * frame.height)
 def count(rgb):
     return sum(n for n, c in colors if max(abs(x-y) for x, y in zip(rgb, c)) <= 4)
-panel, menu = count((27,31,39)), count((35,134,54))
+panel, menu = count((16,30,50)), count((99,227,211))
+assert frame.size == (2340, 1080)
+assert count((0,0,0)) < frame.width * frame.height // 3, "missing wallpaper"
 print("Android screen", frame.size, "Waybar", panel, "menu", menu)
 assert panel > 1000 and menu > 100, "Waybar missing from Android surface"
 PY
 adb shell dumpsys activity services "$id" | grep 'isForeground=true'
 echo "ANDROID_DESKTOP_PASS"
+
+# Use actual Android taps with the Russian desktop profile at 200%.
+adb shell input tap 100 1034
+sleep 2
+adb exec-out screencap -p > "$work/menu.png"
+adb shell input tap 1870 650
+sleep 1
+adb shell input tap 290 1034
+sleep 4
+adb exec-out screencap -p > "$work/files.png"
+adb shell input tap 500 1034
+sleep 3
+adb exec-out screencap -p > "$work/terminal.png"
+adb shell input tap 690 1034
+sleep 10
+adb exec-out screencap -p > "$work/browser.png"
+/usr/bin/python3 - "$work" <<'PY'
+from PIL import Image, ImageChops
+from pathlib import Path
+import sys
+def load(name):
+    return Image.open(Path(sys.argv[1]) / (name + ".png")).convert("RGB")
+previous = load("frame")
+for title in ("menu", "files", "terminal", "browser"):
+    screenshot = load(title)
+    delta = ImageChops.difference(screenshot, previous).convert("L")
+    changed = sum(delta.histogram()[14:])
+    print(title, "changed pixels", changed)
+    assert changed > 120000, title + " did not open"
+    previous = screenshot
+PY
+echo "ANDROID_DESKTOP_BUTTONS_PASS"
 
 # Isolate the repeated start/stop sequence from the screenshot run.
 adb shell am force-stop "$id"

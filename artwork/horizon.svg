@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <title>Horizon · PocketLinux</title>
+  <defs>
+    <linearGradient id="sky" x2=".28" y2="1">
+      <stop stop-color="#081938"/><stop offset=".54" stop-color="#114979"/><stop offset="1" stop-color="#26899e"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".71" cy=".52" r=".53">
+      <stop stop-color="#77ffef"/><stop offset=".34" stop-color="#1adbc8" stop-opacity=".63"/><stop offset="1" stop-color="#009ca2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="wave" x1=".7" y1=".03" x2=".25" y2=".76">
+      <stop stop-color="#a8fff2"/><stop offset=".26" stop-color="#32bcda"/><stop offset=".68" stop-color="#046cc6"/><stop offset="1" stop-color="#072454"/>
+    </linearGradient>
+    <linearGradient id="deep" x1=".58" y1=".04" x2=".45" y2=".58">
+      <stop stop-color="#409fff"/><stop offset=".4" stop-color="#215dcf"/><stop offset="1" stop-color="#0d205b"/>
+    </linearGradient>
+    <linearGradient id="near" x1=".17" y1=".2" x2=".38" y2=".72">
+      <stop stop-color="#4dcacc"/><stop offset=".23" stop-color="#1472a5"/><stop offset=".67" stop-color="#07386b"/><stop offset="1" stop-color="#0a214c"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".49" y1=".03" x2=".56" y2=".78">
+      <stop stop-color="#6ce2fd"/><stop offset=".21" stop-color="#1376d8"/><stop offset=".67" stop-color="#122973"/><stop offset="1" stop-color="#071839"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#84eaf5" stop-opacity=".06"/><stop offset=".63" stop-color="#c1fffb" stop-opacity=".76"/><stop offset="1" stop-color="#c1fffb" stop-opacity=".04"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1920v1080H0z"/>
+  <path fill="url(#glow)" d="M0 0h1920v1080H0z"/>
+  <path fill="url(#wave)" stroke="url(#edge)" stroke-width="2" d="M-5 852C552 935 822 745 1190 478S1680 301 1925 413V1081H-5Z"/>
+  <path fill="url(#deep)" d="M-1 873C685 916 925 744 1237 513C1531 294 1726 252 1925 309V1081H-1Z"/>
+  <path fill="url(#near)" stroke="url(#edge)" stroke-width="2" d="M-5 414C423 250 658 795 1323 759C1557 746 1735 651 1925 553V1082H-5Z"/>
+  <path fill="url(#fold)" stroke="url(#edge)" stroke-width="2" d="M-2 902C458 879 648 1005 1286 705C1574 570 1724 349 1922 223V1082H-2Z"/>
+  <path fill="url(#sky)" opacity=".64" d="M-1 923C472 883 694 1052 1240 796C1539 656 1756 350 1921 265V1082H-1Z"/>
+  <path fill="url(#deep)" stroke="url(#edge)" stroke-width="1.5" d="M-2 588C378 362 717 831 1139 893C1541 951 1672 699 1922 648V1082H-2Z"/>
+  <path fill="url(#fold)" d="M-2 655C456 336 665 914 1244 967C1539 994 1712 840 1922 820V1082H-2Z"/>
+</svg>

@@ -1,0 +1,64 @@
+package com.pocketlinux.app;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+
+/** Optional session defaults for the existing Debian image. Never edit user configuration. */
+final class DesktopProfile {
+    interface Source {
+        InputStream open(String name) throws IOException;
+    }
+
+    private static final String[] ASSETS = {
+            "horizon.png", "launcher", "browser", "swaybg", "swaybg-copyright", "waybar/config.jsonc",
+            "waybar/config-ru.jsonc", "waybar/style.css", "labwc/autostart"
+    };
+
+    private static Path directory(Path parent, String name) throws IOException {
+        Path path = parent.resolve(name);
+        if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) Files.createDirectory(path);
+        if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("unexpected desktop path " + name);
+        return path;
+    }
+
+    static void install(Path root, Source source, long version) throws IOException {
+        Path ui = directory(directory(directory(root, "run"), "pocket"), "desktop");
+        directory(ui, "labwc");
+        directory(ui, "waybar");
+        Path stamp = ui.resolve(".installed");
+        boolean current = Files.isRegularFile(stamp, LinkOption.NOFOLLOW_LINKS)
+                && Files.size(stamp) == 8;
+        if (current) {
+            try (java.io.DataInputStream in = new java.io.DataInputStream(Files.newInputStream(stamp))) {
+                current = in.readLong() == version;
+            }
+        }
+        for (String file : ASSETS) {
+            if (!Files.isRegularFile(ui.resolve(file), LinkOption.NOFOLLOW_LINKS)) current = false;
+        }
+        if (current && Files.isExecutable(ui.resolve("swaybg")) &&
+                Files.isExecutable(ui.resolve("labwc/autostart"))) return;
+        Files.deleteIfExists(stamp);
+        for (String file : ASSETS) {
+            Path tmp = Files.createTempFile(ui, ".new", null);
+            try (InputStream in = source.open("desktop/" + file)) {
+                Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+                if ((file.equals("swaybg") || file.equals("labwc/autostart")) &&
+                        !tmp.toFile().setExecutable(true, true))
+                    throw new IOException("could not set desktop permissions");
+                Files.move(tmp, ui.resolve(file), StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                Files.deleteIfExists(tmp);
+            }
+        }
+        try (java.io.DataOutputStream out = new java.io.DataOutputStream(Files.newOutputStream(stamp,
+                java.nio.file.StandardOpenOption.CREATE_NEW))) {
+            out.writeLong(version);
+        }
+    }
+}

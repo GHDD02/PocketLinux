@@ -1,0 +1,33 @@
+* {
+    font-family: "DejaVu Sans", sans-serif;
+    font-size: 14px;
+}
+window#waybar {
+    background: #101e32;
+    color: #e6f4ff;
+    border-top: 1px solid #405669;
+}
+#custom-menu, #custom-files, #custom-shell, #custom-web, #taskbar button {
+    border: 0;
+    border-radius: 8px;
+    margin: 5px 2px;
+    padding: 0 12px;
+    color: #e6f4ff;
+    box-shadow: none;
+    text-shadow: none;
+}
+#custom-menu {
+    margin-left: 14px;
+    background: #63e3d3;
+    color: #0b2732;
+    font-weight: bold;
+}
+#custom-menu:hover { background: #a4f5ea; }
+#custom-files:hover, #custom-shell:hover, #custom-web:hover, #taskbar button:hover {
+    background: #28415c;
+}
+#taskbar button.active { background: #315577; }
+#clock {
+    margin-right: 16px;
+    font-weight: bold;
+}

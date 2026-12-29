@@ -1,0 +1,38 @@
+{
+  "layer": "top",
+  "position": "bottom",
+  "height": 46,
+  "modules-left": ["custom/menu", "custom/files", "custom/shell", "custom/web", "wlr/taskbar"],
+  "modules-right": ["clock"],
+  "custom/menu": {
+    "format": "☰   Apps",
+    "on-click": "/bin/sh /run/pocket/desktop/launcher > /tmp/pocket-menu.log 2>&1",
+    "tooltip": false
+  },
+  "custom/files": {
+    "format": "Files",
+    "on-click": "pcmanfm --no-desktop /root > /tmp/pocket-files.log 2>&1",
+    "tooltip": false
+  },
+  "custom/shell": {
+    "format": "›_  Terminal",
+    "on-click": "foot -o colors.background=102238 -o colors.foreground=eff6ff -o main.font='DejaVu Sans Mono:size=12' /bin/bash -l",
+    "tooltip": false
+  },
+  "custom/web": {
+    "format": "Web",
+    "on-click": "/bin/sh /run/pocket/desktop/browser",
+    "tooltip": false
+  },
+  "wlr/taskbar": {
+    "format": "{icon}",
+    "icon-size": 23,
+    "tooltip-format": "{title}",
+    "on-click": "minimize-raise",
+    "on-click-middle": "close"
+  },
+  "clock": {
+    "format": "{:%d.%m    %H:%M}",
+    "tooltip-format": "<tt>{calendar}</tt>"
+  }
+}

@@ -193,7 +193,18 @@ final class Kernel {
         cmd.add(vulkanBinary().getAbsolutePath());
         cmd.add("--gpu");
         cmd.add(terminal || Gpu.unfit() ? "0" : "1");
-        if (terminal) cmd.add("--terminal");
+        if (terminal) {
+            cmd.add("--terminal");
+        } else {
+            try {
+                long version = new File(ctx.getApplicationInfo().sourceDir).lastModified();
+                DesktopProfile.install(root().toPath(), ctx.getAssets()::open, version);
+                cmd.add("--desktop-language");
+                cmd.add(ctx.getResources().getConfiguration().getLocales().get(0).getLanguage());
+            } catch (IOException e) {
+                note("desktop profile unavailable, using Debian defaults: " + e);
+            }
+        }
         phoneStorage = Older.mayUseFiles(ctx);
         if (phoneStorage) {
             cmd.add("--phone");

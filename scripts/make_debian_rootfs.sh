@@ -24,6 +24,7 @@ PACKAGES=(
   fuzzel
   foot
   pcmanfm
+  netsurf-gtk
   xwayland
   dbus-x11
   dbus-daemon

@@ -147,6 +147,7 @@ pid_t spawn_guest(const std::string& runtime,
                   int shm_table_fd,
                   const plx_disp::XwaylandAuth& x11,
                   bool gpu_enabled,
+                  const std::string& desktop_language,
                   const std::vector<std::string>& guest_cmd) {
     pid_t pid = fork();
     if (pid < 0) {
@@ -170,6 +171,12 @@ pid_t spawn_guest(const std::string& runtime,
         setenv("LANG", "C.UTF-8", 1);
         setenv("XDG_RUNTIME_DIR", "/run/user/0", 1);
         setenv("XDG_SESSION_TYPE", "wayland", 1);
+        if (!desktop_language.empty()) {
+            // Search user configuration first, then the app profile and the
+            // original Debian defaults. The profile lives only under /run.
+            setenv("XDG_CONFIG_DIRS", "/run/pocket/desktop:/etc/xdg", 1);
+            setenv("POCKETLINUX_LANGUAGE", desktop_language.c_str(), 1);
+        }
         setenv("WAYLAND_DISPLAY", "wayland-pocket", 1);
         setenv("WLR_BACKENDS", "wayland", 1);
         setenv("WLR_RENDERER", "pixman", 1);
@@ -226,7 +233,7 @@ void usage() {
             "Usage: pocketlinux-host --socket <name> --root <dir> --runtime <libpocketlinux.so>\n"
             "                        [--sound <libpntsound.so>] [--vulkan <libpntvk.so>] [--gpu <0|1>]\n"
             "                        [--phone <dir>] [--size WxH] [--dpi N] [--dns ip,ip]\n"
-            "                        [--log <file>] [--terminal | --guest-cmd <prog> [args...]]\n");
+            "                        [--log <file>] [--desktop-language en|ru] [--terminal | --guest-cmd <prog> [args...]]\n");
 }
 
 }  // namespace
@@ -241,6 +248,7 @@ int main(int argc, char** argv) {
     bool terminal = false;
     std::string phone;
     std::string dns;
+    std::string desktop_language;
     std::string log_path;
     int width = 1280, height = 720, dpi = 160;
     std::vector<std::string> guest_cmd;
@@ -252,6 +260,7 @@ int main(int argc, char** argv) {
         else if (a == "--runtime" && i + 1 < argc) runtime = argv[++i];
         else if (a == "--sound" && i + 1 < argc) sound_bin = argv[++i];
         else if (a == "--vulkan" && i + 1 < argc) vulkan_bin = argv[++i];
+        else if (a == "--desktop-language" && i + 1 < argc) desktop_language = argv[++i];
         else if (a == "--terminal") terminal = true;
         else if (a == "--gpu" && i + 1 < argc) gpu_flag = atoi(argv[++i]) != 0 ? 1 : 0;
         else if (a == "--phone" && i + 1 < argc) phone = argv[++i];
@@ -281,6 +290,7 @@ int main(int argc, char** argv) {
     while (root.size() > 1 && root.back() == '/') root.pop_back();
     if (dpi <= 0) dpi = 160;
     if (terminal) {
+        desktop_language.clear();
         // A separate launch path for a broken session script, D-Bus or
         // desktop configuration. Leave the user's normal config intact.
         gpu_flag = 0;
@@ -369,7 +379,7 @@ int main(int argc, char** argv) {
     cb.on_focus = [&]() { wl.on_focus(); };
     cb.on_spawn = [&](const std::string& cmd) {
         if (!cmd.empty()) {
-            spawn_guest(runtime, root, phone, log_path, dpi, shm_table_fd, x11, gpu_enabled, {"/bin/sh", "-c", cmd});
+            spawn_guest(runtime, root, phone, log_path, dpi, shm_table_fd, x11, gpu_enabled, desktop_language, {"/bin/sh", "-c", cmd});
         }
     };
     cb.on_dns = [&](const std::string& dns_csv) {
@@ -397,7 +407,7 @@ int main(int argc, char** argv) {
         spawn_vulkan_daemon(vulkan_bin, vk_sock_path, gpu_enabled, vk_pid);
     }
 
-    pid_t guest_pid = spawn_guest(runtime, root, phone, log_path, dpi, shm_table_fd, x11, gpu_enabled, guest_cmd);
+    pid_t guest_pid = spawn_guest(runtime, root, phone, log_path, dpi, shm_table_fd, x11, gpu_enabled, desktop_language, guest_cmd);
     if (guest_pid < 0) {
         if (vk_pid > 0) {
             kill(vk_pid, SIGTERM);
