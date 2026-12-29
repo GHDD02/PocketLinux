@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+export WAYLAND_DISPLAY=wayland-plasma QT_QPA_PLATFORM=wayland
+dbus-update-activation-environment --all
+echo "[plasma] KWin started"
+xdg-user-dirs-update
+kded6 &
+if [ ! -s "$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc" ]; then
+    touch "$HOME/.config/.pocket-layout-pending"
+fi
+/bin/sh /run/pocket/plasma/check-session &
+exec plasmashell --no-respawn

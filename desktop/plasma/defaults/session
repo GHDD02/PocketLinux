@@ -1,0 +1,17 @@
+#!/bin/sh
+# KWin is a nested compositor on the Android Wayland output. No DRM master or login manager.
+set -eu
+export XDG_RUNTIME_DIR=/run/user/0 XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=KDE
+export XDG_CONFIG_DIRS=/etc/xdg DESKTOP_SESSION=plasma KDE_FULL_SESSION=true KDE_SESSION_VERSION=6
+export KWIN_COMPOSE=Q QT_QUICK_BACKEND=software LIBGL_ALWAYS_SOFTWARE=1
+export QT_WAYLAND_CLIENT_BUFFER_INTEGRATION=shm QT_QPA_PLATFORMTHEME=kde
+export MOZ_ENABLE_WAYLAND=1 GDK_BACKEND=wayland,x11
+export QT_ACCESSIBILITY=0
+case "${POCKETLINUX_LANGUAGE:-}" in ru) export LANG=ru_RU.UTF-8 LANGUAGE=ru ;; esac
+mkdir -p "$XDG_RUNTIME_DIR" "$HOME/.cache" "$HOME/.config" "$HOME/.local/share"
+chmod 700 "$XDG_RUNTIME_DIR"
+dbus-uuidgen --ensure=/etc/machine-id
+cd "$HOME"
+exec dbus-run-session -- kwin_wayland --wayland-display "$WAYLAND_DISPLAY" \
+    --width "${POCKETLINUX_WIDTH:-1170}" --height "${POCKETLINUX_HEIGHT:-540}" \
+    --socket wayland-plasma --xwayland --exit-with-session '/bin/sh /run/pocket/plasma/workspace'

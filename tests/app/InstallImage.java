@@ -23,7 +23,9 @@ public final class InstallImage {
         if (conflict) assert Files.isRegularFile(live.resolve("root/.profile.plx-dist"));
         if (args.length > 1) {
             Path assets = Path.of(args[1]);
-            DesktopProfile.installXfce(live, file -> Files.newInputStream(assets.resolve(Path.of(file).getFileName())));
+            DesktopProfile.Source source = file -> Files.newInputStream(assets.resolve(Path.of(file).getFileName()));
+            if (args.length > 2 && args[2].equals("plasma")) DesktopProfile.installPlasma(live, source);
+            else DesktopProfile.installXfce(live, source);
         }
         System.out.println("ARM64_ROOTFS_UPGRADE_PASS");
     }

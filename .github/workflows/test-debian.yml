@@ -176,3 +176,45 @@ jobs:
             build/xfce/packages.tsv
             build/xfce/manifest.json
           retention-days: 3
+
+  plasma-check:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[plasma-check]')
+    needs: ndk
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-runtime
+          path: build/ndk
+      - uses: actions/download-artifact@v4
+        with:
+          name: plasma-arm64
+          github-token: ${{ github.token }}
+          run-id: 52571305175
+          path: build/plasma
+      - name: Run stock KDE Plasma and its applications through the Android runtime
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y cmake ninja-build zlib1g-dev python3-pil
+          chmod +x build/ndk/libpocketlinux.so
+          ./scripts/test_plasma_arm64.sh build/plasma build/ndk/libpocketlinux.so
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: plasma-check
+          path: |
+            build/plasma-check/*.png
+            build/plasma/manifest.json
+            build/plasma/packages.tsv
+          retention-days: 3

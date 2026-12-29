@@ -1,4 +1,4 @@
-"""Drive the stock Xfce session through the PocketLinux display bridge."""
+"""Drive the Xfce or Plasma session through the PocketLinux display bridge."""
 import mmap
 import os
 from pathlib import Path
@@ -13,14 +13,21 @@ from check_browser import rendered
 from mock_link import recv_lines_and_fds
 
 
-def run(build, root, runtime, output):
+def run(build, root, runtime, output, profile=Path("xfce")):
+    plasma = profile.name == "plasma"
     here = Path(__file__).parent
-    autostart = root / 'root/.config/autostart'
-    autostart.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(here / 'probe.desktop', autostart / 'probe.desktop')
     tmp = root / 'tmp'
-    for asset in ['probe', 'browser.html']:
-        shutil.copyfile(here / asset, tmp / asset)
+    adapter = root / 'run/pocket' / profile
+    ready = tmp / (profile.name + '-ready')
+    shutil.copyfile(here / 'browser.html', tmp / 'browser.html')
+    shutil.copyfile(here.parent / profile / 'probe', tmp / 'probe')
+    if plasma:
+        script = adapter / 'workspace'
+        script.write_text(script.read_text().replace('exec plasmashell', '/bin/sh /tmp/probe &\nexec plasmashell'))
+    else:
+        autostart = root / 'root/.config/autostart'
+        autostart.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(here / 'probe.desktop', autostart / 'probe.desktop')
     name = f'plx-xfce-{os.getpid()}'
     dns = [l.split()[1] for l in Path('/etc/resolv.conf').read_text().splitlines()
            if l.startswith('nameserver ')]
@@ -40,7 +47,7 @@ def run(build, root, runtime, output):
                 except socket.timeout:
                     continue
                 if lines is None or host.poll() is not None:
-                    raise RuntimeError('Xfce session exited')
+                    raise RuntimeError('Desktop session exited')
                 for line in lines:
                     if line.startswith('f '):
                         w, h, stride, offset = map(int, line.split()[1:])
@@ -67,15 +74,17 @@ def run(build, root, runtime, output):
                     time.sleep(0.1)
             link.sendall(b'z 1170 540\n')
             for _ in range(90):
-                if (tmp / 'xfce-ready').is_file() and (root / 'run/pocket/xfce/session-ready').is_file():
+                if ready.is_file() and (adapter / 'session-ready').is_file():
                     break
                 pump(0.5)
             pump(4)
             prev = capture('desktop')
             background = prev
-            assert (tmp / 'xfce-ready').is_file(), 'Xfce autostart failed'
-            assert (root / 'run/pocket/xfce/session-ready').is_file(), 'Xfce did not respond on D-Bus'
+            assert ready.is_file(), 'Desktop probe failed'
+            assert (adapter / 'session-ready').is_file(), 'Desktop did not respond on D-Bus'
             for app in ('files', 'term', 'web', 'firefox', 'office'):
+                if plasma and app == 'web':
+                    continue
                 (tmp / ('show-' + app)).touch()
                 pump(10 if app in ('web', 'office') else 5)
                 current = capture(app)
@@ -86,15 +95,17 @@ def run(build, root, runtime, output):
                         pump(1)
                         current = capture(app)
                     assert rendered(current), 'Firefox did not display the JavaScript and HTTPS result'
-                    print('XFCE_ARM64_FIREFOX_JS_HTTPS_PASS', flush=True)
+                    print(profile.name.upper() + '_ARM64_FIREFOX_JS_HTTPS_PASS', flush=True)
                 assert sum(ImageChops.difference(prev, current).convert('L').histogram()[15:]) > 30000, app
                 prev = current
             assert (tmp / 'term-ready').is_file()
-            assert (tmp / 'https-ready').is_file(), 'HTTPS failed'
+            if not plasma:
+                assert (tmp / 'https-ready').is_file(), 'HTTPS failed'
             assert background.size == (1170, 540) and background.convert('L').histogram()[0] < 210600
-            print('XFCE_ARM64_PANEL_THUNAR_TERMINAL_WEB_OFFICE_PASS', flush=True)
+            print('PLASMA_ARM64_DESKTOP_PASS' if plasma else 'XFCE_ARM64_PANEL_THUNAR_TERMINAL_WEB_OFFICE_PASS', flush=True)
         finally:
             if frame:
+                capture('last')
                 frame[0].close()
             for fd in fds:
                 os.close(fd)

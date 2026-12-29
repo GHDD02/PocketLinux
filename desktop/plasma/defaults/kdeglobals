@@ -1,0 +1,11 @@
+[General]
+ColorScheme=BreezeLight
+BrowserApplication=firefox-esr.desktop
+font=Inter,10,-1,5,400,0,0,0,0,0
+menuFont=Inter,10,-1,5,400,0,0,0,0,0
+toolBarFont=Inter,10,-1,5,400,0,0,0,0,0
+
+[KDE]
+AnimationDurationFactor=0.5
+SingleClick=false
+widgetStyle=Breeze

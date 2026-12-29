@@ -26,6 +26,26 @@ final class DesktopProfile {
         return path;
     }
 
+    /** The APK owns the adapter. Plasma owns the user's settings and layout. */
+    static void installPlasma(Path root, Source source) throws IOException {
+        Path config = directory(directory(root, "root"), ".config");
+        Path runtime = directory(directory(directory(root, "run"), "pocket"), "plasma");
+        Files.deleteIfExists(runtime.resolve("session-ready"));
+        for (String name : new String[]{"session", "workspace", "check-session", "layout.js"}) {
+            Path tmp = Files.createTempFile(runtime, ".plasma-", null);
+            try (InputStream in = source.open("plasma/" + name)) {
+                Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(tmp, runtime.resolve(name), StandardCopyOption.ATOMIC_MOVE);
+            } finally {
+                Files.deleteIfExists(tmp);
+            }
+        }
+        Source profile = name -> source.open("plasma/" + name.substring(name.indexOf('/') + 1));
+        for (String name : new String[]{"kdeglobals", "kwinrc", "baloofilerc", "kscreenlockerrc"})
+            seed(config, name, profile);
+        seedExecutable(directory(directory(directory(root, "usr"), "local"), "bin"), "libreoffice", profile);
+    }
+
     /** Seed only missing preferences. The panel, menus and desktop come from Xfce. */
     static void installXfce(Path root, Source source) throws IOException {
         Path home = directory(root, "root");

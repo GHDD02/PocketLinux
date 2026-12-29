@@ -1,0 +1,19 @@
+#!/bin/sh
+# Injected solely in the disposable test image, inside the actual KWin session.
+exec >/tmp/probe.log 2>&1
+set -eu
+while [ ! -f /run/pocket/plasma/session-ready ]; do sleep 1; done
+gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell \
+  --method org.kde.PlasmaShell.evaluateScript 'print(panels().map(function(p) {return p.location+":"+p.widgetIds.length}).join(","))' >/tmp/layout
+cat /tmp/layout
+grep -q 'top:' /tmp/layout && grep -q 'bottom:' /tmp/layout || exit 1
+touch /tmp/plasma-ready
+while [ ! -f /tmp/show-files ]; do sleep 1; done
+dolphin /root &
+while [ ! -f /tmp/show-term ]; do sleep 1; done
+konsole --separate -e /bin/bash -c 'cat /etc/debian_version; touch /tmp/term-ready; exec /bin/bash' &
+while [ ! -f /tmp/show-firefox ]; do sleep 1; done
+firefox-esr --version
+firefox-esr file:///tmp/browser.html &
+while [ ! -f /tmp/show-office ]; do sleep 1; done
+libreoffice --writer --norestore --nologo >/tmp/office.log 2>&1
