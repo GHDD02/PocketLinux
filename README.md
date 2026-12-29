@@ -8,7 +8,7 @@ This development branch starts from [PocketLinux v0.4.0](https://github.com/GHDD
 
 **PocketLinux Xfce** (`com.pocketlinux.app.xfce`) has its own private data directory. It can coexist with PocketLinux and PocketLinux Test. Removing the app deletes its private Debian files.
 
-1. Download only [PocketLinux-Xfce-arm64.apk](https://github.com/GHDD02/PocketLinux/releases/download/xfce-0.5.0-rc1/PocketLinux-Xfce-arm64.apk) from the [Xfce preview](https://github.com/GHDD02/PocketLinux/releases/tag/xfce-0.5.0-rc1). Use an ARM64 phone with Android 10 or later and 5 GB of free internal storage.
+1. Download only [PocketLinux-Xfce-arm64.apk](https://github.com/GHDD02/PocketLinux/releases/download/xfce-0.5.0-rc2/PocketLinux-Xfce-arm64.apk) from the [Xfce preview](https://github.com/GHDD02/PocketLinux/releases/tag/xfce-0.5.0-rc2). Use an ARM64 phone with Android 10 or later and 5 GB of free internal storage.
 2. Open the app and tap **Установить Debian 13**. The first installation downloads 916 MB. The app verifies the pinned SHA-256 digest, extracts into a staging directory, checks the Debian files and opens Xfce. Subsequent launches use the existing installation.
 3. If the connection drops, the app retries automatically. If interrupted for longer, reopen the app and tap **Продолжить установку**. **Из файла** is an optional offline import of the exact same archive.
 4. Use **Applications** on the top panel for Thunar, Terminal and LibreOffice. Phone storage access is optional and available in the side menu. The Debian root account is simulated inside the app. Android permissions still apply to shared phone files at `/mnt/phone`.
@@ -17,7 +17,11 @@ This is a test build signed with the same test certificate as the previous Xfce 
 
 [The image recipe](scripts/make_xfce_rootfs.sh) uses mmdebstrap, signed [Debian repositories](desktop/xfce/sources.list) for Trixie, updates and security, and [an explicit package list](desktop/xfce/packages) including `task-xfce-desktop`. The builder selects the desktop applications explicitly and skips automatic installation of recommended packages. PocketLinux packages this userspace for Android, adds its launcher and device bridges, and starts the experimental Xfce 4.20 Wayland session with Labwc. Xfce supplies the panel, desktop, menus and settings. The Android kernel stays in control. There is no separate kernel boot, systemd as PID 1 or display manager login. PocketLinux builds the archive for its Android runtime. Debian distributes the underlying packages.
 
-Xfce uses NetSurf for the browser shortcut because Firefox ESR failed to start on the Android emulator. NetSurf has limited JavaScript support. The Debian wallpaper uses a separate Wayland client on this nested output. Disable **Debian wallpaper on Wayland** in Xfce Session and Startup to stop it on the next login.
+On a fresh RC2 installation, the Xfce browser shortcut opens Firefox ESR. To update RC1, install the new APK over it. Both versions use the same [Debian archive](https://github.com/GHDD02/PocketLinux/releases/tag/xfce-0.5.0-rc1), so an installed desktop does not need another download. Existing Xfce preferences are preserved. If the shortcut still opens NetSurf, use **Applications → Internet → Firefox ESR** or select Firefox in Xfce's **Default Applications** settings. NetSurf remains available as a lightweight alternative with limited JavaScript support.
+
+The runtime now keeps large path buffers outside the signal stack supplied by browser threads. A regression test reproduces Firefox's 16 KiB stack with protected pages. The [desktop check](tests/xfce/browser.html) opens the browser through Xfce and checks the rendered result of asynchronous JavaScript, JSON parsing and an HTTPS image download from www.debian.org. See [browser security limitations](SECURITY.md) before browsing.
+
+The Debian wallpaper uses a separate Wayland client on this nested output. Disable **Debian wallpaper on Wayland** in Xfce Session and Startup to stop it on the next login.
 
 The Xfce startup check waits for a new Wayland frame with visible content and a reply from the Xfce session manager, panel and desktop on the session bus. The autostart check uses the owner of each bus name, so it cannot launch a missing component.
 
@@ -29,7 +33,7 @@ POCKETLINUX_APP_ID=com.pocketlinux.app.xfce ./scripts/build_apk.sh
 
 The URL, exact length and SHA-256 for the ARM64 image are pinned in [the build script](scripts/build_apk.sh). When building another image from the [ARM64 workflow](.github/workflows/xfce.yml), update all three together. A fresh build from a changing Debian mirror will have a different digest.
 
-On development branches, `[xfce-image]` builds a new image. A subsequent push with `[xfce-check]` exercises that branch's latest image under the ARM64 Android runtime on Linux. If the artifact has expired or the commit also includes `[xfce-release]`, the test downloads the image through the installer using the descriptor inside the published APK. `[xfce-test]` runs an Android 16 x86_64 emulator with a separate Debian image built from the same package list. The emulator downloads its image through a local test server that deliberately breaks the first response. It tests the install button, resume, extraction, Xfce startup, applications, backgrounding and cold starts. Both jobs collect screenshots for review.
+On development branches, `[xfce-image]` builds a new image. A subsequent push with `[xfce-check]` exercises that branch's latest image under the ARM64 Android runtime on Linux. If the artifact has expired or the commit also includes `[xfce-release]`, the test downloads the image through the installer using the descriptor inside the published APK. `[xfce-test]` runs an Android 16 x86_64 emulator with a separate Debian image built from the same package list. The emulator downloads its image through a local test server that deliberately breaks the first response. It tests the install button, resume, extraction, Xfce startup, Firefox, NetSurf, Thunar, Terminal, LibreOffice, backgrounding and 20 launches. Both jobs collect screenshots for review.
 
 ## Installing the Labwc edition
 

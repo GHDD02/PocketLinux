@@ -153,10 +153,12 @@ jobs:
         run: |
           base=https://github.com/GHDD02/PocketLinux/releases/download/xfce-0.5.0-rc1
           mkdir -p build/xfce build/installer
-          for file in PocketLinux-Xfce-arm64.apk manifest.json packages.tsv; do
+          apk=https://github.com/GHDD02/PocketLinux/releases/download/xfce-0.5.0-rc2/PocketLinux-Xfce-arm64.apk
+          curl -fsSL --retry 3 "$apk" -o build/xfce/PocketLinux-Xfce-arm64.apk
+          for file in manifest.json packages.tsv; do
             curl -fsSL --retry 3 "$base/$file" -o "build/xfce/$file"
           done
-          echo 'f1c392dbdd26410032573b6095ebaf515209e6e9548f6c08bc53afabf97cb9c6  build/xfce/PocketLinux-Xfce-arm64.apk' | sha256sum -c
+          echo '0b6fd6ced6e24aef068445633ab66818ac3fa7ad6a7ee2345176f69063f70b01  build/xfce/PocketLinux-Xfce-arm64.apk' | sha256sum -c
           javac --release 17 -sourcepath app/src -d build/installer tests/xfce/FetchRelease.java
           java -cp build/installer com.pocketlinux.app.FetchRelease build/xfce "$base"
       - name: Run Xfce on the imported image with the ARM64 Android runtime
