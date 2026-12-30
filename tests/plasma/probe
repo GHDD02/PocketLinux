@@ -23,7 +23,9 @@ konsole --separate -e /bin/bash -c 'cat /etc/debian_version; touch /tmp/term-rea
 while [ ! -f /tmp/show-firefox ]; do sleep 1; done
 firefox-esr --version
 if [ -f /tmp/test-dock ]; then
-    firefox-esr --marionette https://www.debian.org/ &
+    mkdir -p /tmp/desktop-test-profile
+    printf '%s\n' 'user_pref("focusmanager.testmode",false);' 'user_pref("remote.prefs.recommended",false);' > /tmp/desktop-test-profile/user.js
+    MOZ_LOG=IMEHandler:4,sync firefox-esr --profile /tmp/desktop-test-profile --marionette https://www.debian.org/ 2>/tmp/input-gtk.log &
     while [ ! -f /tmp/show-office ]; do sleep 1; done
 else
     firefox-esr https://www.debian.org/ &

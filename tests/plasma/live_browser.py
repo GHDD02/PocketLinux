@@ -90,7 +90,7 @@ class Browser:
         raise AssertionError((expected, last))
 
 
-def exercise(port, pause, capture, type_text):
+def exercise(port, pause, capture, tap, type_text):
     browser = Browser(port, pause)
     try:
         for label, url, domain, phrase in [
@@ -105,18 +105,15 @@ def exercise(port, pause, capture, type_text):
         # Inspect the real field before submission, without a synthetic web page.
         browser.call('Navigate', url='https://docs.python.org/3/search.html')
         entry = browser.find('input[name=q]')
-        browser.call('ElementClick', id=entry)
         pause(1)
-        for chunk in ('Linux ', 'П', 'Test1', 'Test2', 'X'):
-            type_text(chunk)
-            pause(1)
-            print('FOCUS_VALUE', repr(browser.call('GetElementProperty', id=entry, name='value')), flush=True)
-        for i in range(10):
-            value = browser.call('GetElementProperty', id=entry, name='value')
-            if value == 'Linux Привет 13':
-                break
-            pause(.4)
+        # Tap the search box through the desktop, just like PanelView.
+        tap(390, 349)
+        pause(.5)
+        assert browser.call('GetActiveElement').get('element-6066-11e4-a52e-4f735466cecf') == entry
+        type_text('Linux Привет 13')
+        pause(1)
         capture('typing')
+        value = browser.call('GetElementProperty', id=entry, name='value')
         print('PLASMA_TYPED_VALUE', repr(value), flush=True)
         assert value == 'Linux Привет 13', 'Keyboard input lost text or case'
         print('PLASMA_UTF8_INPUT_PASS', flush=True)

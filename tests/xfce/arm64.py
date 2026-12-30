@@ -24,15 +24,6 @@ def run(build, root, runtime, output, profile=Path("xfce")):
     shutil.copyfile(here.parent / profile / 'probe', tmp / 'probe')
     if plasma:
         (tmp / 'test-dock').touch()
-        probe = adapter / 'input.py'
-        probe.write_text(probe.read_text()
-                         .replace('request(display, context, 1, payload)', """if body.startswith(b'Test'):
-            request(display, context, 2, payload + struct.pack('=II', 1, 0))
-            import time
-            time.sleep(.04)
-        request(display, context, 1, payload)"""))
-        test_script = tmp / 'probe'
-        test_script.write_text(test_script.read_text().replace('firefox-esr --marionette https://www.debian.org/ &', 'MOZ_LOG=IMEHandler:4,sync WAYLAND_DEBUG=client firefox-esr --marionette https://www.debian.org/ 2>/tmp/input-gtk.log &'))
         script = adapter / 'workspace'
         script.write_text(script.read_text().replace('exec plasmashell', '/bin/sh /tmp/probe &\nexec plasmashell'))
     else:
@@ -70,7 +61,6 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                 for line in lines:
                     if line.startswith('j '):
                         editors.append(int(line.split()[1]))
-                        print("FOCUS_ANDROID", editors[-1], flush=True)
                     if line.startswith('f '):
                         w, h, stride, offset = map(int, line.split()[1:])
                         if frame:
@@ -79,6 +69,11 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                         frame = (mmap.mmap(fd, offset + stride * h, access=mmap.ACCESS_READ),
                                  (w, h), stride, offset)
                         os.close(fd)
+
+        def tap(x, y):
+            for button in (0, 1, 0):
+                link.sendall(f'm {pixels(x)} {pixels(y)} {button}\n'.encode())
+                pump(.03)
 
         def capture(label):
             data, size, stride, offset = frame
@@ -109,14 +104,13 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                     continue
                 if plasma and app == 'files':
                     # Use the real first launcher in the floating, eight-icon dock.
-                    for button in (0, 1, 0):
-                        link.sendall(f'm {pixels(368)} {pixels(505)} {button}\n'.encode())
+                    tap(368, 505)
                     link.sendall(f'm {pixels(945)} {pixels(210)} 0\n'.encode())
                 (tmp / ('show-' + app)).touch()
                 if app == 'firefox' and plasma:
                     sys.path.insert(0, str(here.parent / 'plasma'))
                     from live_browser import exercise
-                    exercise(2828, pump, capture, lambda text: link.sendall(f't {text}\n'.encode()))
+                    exercise(2828, pump, capture, tap, lambda text: link.sendall(f't {text}\n'.encode()))
                 else:
                     pump(10 if app in ('web', 'office') else 5)
                 current = capture(app)
@@ -154,7 +148,7 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                 host.wait()
             if (tmp / 'input-gtk.log').is_file():
                 messages = (tmp / 'input-gtk.log').read_text(errors='replace').splitlines()
-                for msg in [s for s in messages if 'commit_string(' in s or 'OnCommitCompositionNative' in s or 'DispatchCompositionCommitEvent' in s][:30]:
+                for msg in [s for s in messages if 'OnFocusWindow' in s or 'OnBlurWindow' in s or 'OnCommitCompositionNative' in s or 'DispatchCompositionCommitEvent' in s][-25:]:
                     print("IME_TEST", msg[:280])
             if (tmp / 'probe.log').is_file():
                 print((tmp / 'probe.log').read_text(errors='replace')[-5600:])
