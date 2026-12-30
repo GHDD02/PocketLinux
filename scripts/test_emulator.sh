@@ -71,6 +71,7 @@ if [[ "$profile" != labwc ]]; then
         cp /test/xfce/browser.html /tmp/
       fi
       cp /test/$PROFILE/probe /tmp/
+      if [ "$PROFILE" = plasma ]; then cp /test/plasma/scroll.py /tmp/; fi
       rm -f /etc/machine-id
       apt-get clean' > "$work/packages.log"
 else

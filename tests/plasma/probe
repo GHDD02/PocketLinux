@@ -18,20 +18,12 @@ grep -q 'applications:firefox-esr.desktop' "$HOME/.config/plasma-org.kde.plasma.
 touch /tmp/plasma-ready
 while [ ! -f /tmp/show-files ]; do
     if [ -f /tmp/animate ]; then
-        konsole --separate -e /bin/bash -c 'python3 -c "
-from pathlib import Path
-import time
-Path(\"/tmp/animated\").touch()
-counter=0
-while not Path(\"/tmp/finish\").exists():
-    print(str(counter) + \"  scrolling test  \" * 5, flush=True)
-    counter += 1
-    time.sleep(.033)
-print(\"BACKGROUND WORK FINISHED\", counter, flush=True)
-Path(\"/tmp/finished\").write_text(str(counter))
-"; exec /bin/bash' &
-        wait
-        exit 0
+        if [ -f /tmp/test-dock ]; then
+            konsole --separate -e python3 /tmp/scroll.py
+        else
+            konsole --separate -e /bin/bash -c 'python3 /tmp/scroll.py; exec /bin/bash'
+            exit 0
+        fi
     fi
     sleep 1
 done

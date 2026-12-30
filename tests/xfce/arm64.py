@@ -48,6 +48,7 @@ def run(build, root, runtime, output, profile=Path("xfce")):
     frame, buf, fds = None, bytearray(), []
     with socket.socket(socket.AF_UNIX) as link:
         editors = []
+        damage = []
         def pump(seconds):
             nonlocal frame
             until = time.monotonic() + seconds
@@ -59,6 +60,10 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                 if lines is None or host.poll() is not None:
                     raise RuntimeError('Desktop session exited')
                 for line in lines:
+                    if line.startswith('d '):
+                        x, y, w, h = map(int, line.split()[1:])
+                        assert 0 <= x < x + w <= width and 0 <= y < y + h <= height
+                        damage.append(w * h)
                     if line.startswith('j '):
                         editors.append(int(line.split()[1]))
                     if line.startswith('f '):
@@ -99,6 +104,34 @@ def run(build, root, runtime, output, profile=Path("xfce")):
             background = prev
             assert ready.is_file(), 'Desktop probe failed'
             assert (adapter / 'session-ready').is_file(), 'Desktop did not respond on D-Bus'
+            if plasma:
+                shutil.copyfile(here.parent / profile / 'scroll.py', tmp / 'scroll.py')
+                (tmp / 'animate').touch()
+                for _ in range(60):
+                    pump(.25)
+                    if (tmp / 'animated').is_file():
+                        break
+                assert (tmp / 'animated').is_file()
+                pump(2)
+                damage.clear()
+                pump(6)
+                capture('scroll')
+                print('PLX_FOREGROUND', 'regions', len(damage), 'megapixels', sum(damage) // 1000000,
+                      'full', damage.count(width * height), flush=True)
+                assert damage, 'No visible terminal updates'
+                link.sendall(b'z 0 0\n')
+                pump(.5)
+                damage.clear()
+                pump(5)
+                print('PLX_BACKGROUND', 'regions', len(damage), 'megapixels', sum(damage) // 1000000, flush=True)
+                (tmp / 'animate').unlink()
+                (tmp / 'finish').touch()
+                pump(1)
+                assert int((tmp / 'finished').read_text()) > 60
+                link.sendall(f'z {width} {height}\n'.encode())
+                pump(2)
+                capture('restored')
+                print('PLX_RESTORE', damage.count(width * height), flush=True)
             for app in ('files', 'term', 'web', 'firefox', 'office'):
                 if plasma and app == 'web':
                     continue
