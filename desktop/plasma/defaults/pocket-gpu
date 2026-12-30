@@ -14,7 +14,10 @@ path = "/run/pocket/virgl.sock"
 env = os.environ.copy()
 # virpipe is a Gallium backend loaded by Mesa's swrast loader. The vtest
 # server on Android selects the actual GLES implementation.
-env.update(LIBGL_ALWAYS_SOFTWARE="1", GALLIUM_DRIVER="virpipe", VTEST_SOCKET_NAME=path)
+# KWin advertises XR30. VirGL's GLES readback reverses red and blue in
+# that 10-bit window format. Use XRGB8888 for this child only.
+env.update(LIBGL_ALWAYS_SOFTWARE="1", GALLIUM_DRIVER="virpipe", VTEST_SOCKET_NAME=path,
+           allow_rgb10_configs="false")
 for key in ("QT_QUICK_BACKEND", "VK_DRIVER_FILES", "VK_ICD_FILENAMES", "MESA_LOADER_DRIVER_OVERRIDE"):
     env.pop(key, None)
 

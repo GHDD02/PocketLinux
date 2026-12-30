@@ -3,9 +3,11 @@
 grep 'DEBIAN_DRAW_PASS' "$work/driver.txt"
 guest test -S files/rootfs/run/pocket/virgl.sock
 for driver in llvmpipe virpipe; do
+    surface_option=
+    if [[ "$driver" == virpipe ]]; then surface_option=allow_rgb10_configs=false; fi
     timeout 52 adb shell "run-as $id $lib/libpocketlinux.so --root files/rootfs -- /usr/bin/env \
         WAYLAND_DEBUG=client WAYLAND_DISPLAY=wayland-plasma XDG_RUNTIME_DIR=/run/user/0 EGL_PLATFORM=wayland \
-        LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=$driver VTEST_SOCKET_NAME=/run/pocket/virgl.sock \
+        LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=$driver $surface_option VTEST_SOCKET_NAME=/run/pocket/virgl.sock \
         /usr/bin/timeout -s TERM -k 2 22 /usr/bin/stdbuf -oL /usr/bin/es2gears_wayland.x86_64-linux-gnu -info" \
         > "$work/$driver.log" 2>&1 &
     pid=$!

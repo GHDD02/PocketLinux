@@ -52,6 +52,7 @@ def check(result, accelerate=False, probe_only=False):
         assert program == args[1] and argv == args[1:]
         if accelerate:
             assert env['GALLIUM_DRIVER'] == 'virpipe' and 'QT_QUICK_BACKEND' not in env
+            assert env['allow_rgb10_configs'] == 'false'
             assert env['LANG'] == os.environ['LANG']
         else:
             assert env == dict(os.environ)
