@@ -15,7 +15,9 @@ echo "${profile^^}"_AUTOSTART_PASS
 if [[ "$profile" == plasma ]]; then
     guest grep "first.Wayland.frame.2340x1080" files/pocketlinux.log
     guest grep "input.method.bound" files/pocketlinux.log
-    adb shell input tap 1400 400
+    # Avoid the first-run help bubble, which opens the side menu on tap.
+    adb shell input tap 1880 650
+    adb shell am get-config | head -1
     sleep 1
     if adb shell dumpsys input_method | grep -E 'mInputShown=true|mIsInputViewShown=true'; then
         echo 'Unexpected keyboard on the desktop'

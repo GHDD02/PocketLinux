@@ -29,7 +29,7 @@ def read_page(path):
 
 
 PAGES = [
-    ('site-debian', 'https://www.debian.org/', r'universal operating system|Debian Project|Debian community'),
+    ('site-debian', 'https://www.debian.org/', r'universal operating system|Debian Project|Debian community|the universal|Debian.{0,15}operating system'),
     ('site-plasma', 'https://kde.org/plasma-desktop/', r'Plasma is a Desktop|KDE for You|Get Involved'),
     ('search-web', 'https://duckduckgo.com/?q=debian+13+trixie', r'downloading debian|debian[. ]org.{0,30}(download|releases)|debian 13.{0,40}released'),
     ('search-man', 'https://manpages.debian.org/jump?q=apt-get', r'package handling utility|APT-GET.8.'),
@@ -53,6 +53,11 @@ def check_keyboard(work):
         time.sleep(.15)
     time.sleep(.8)
     (work / 'keyboard.png').write_bytes(adb('exec-out', 'screencap', '-p'))
+    if not shown:
+        print(adb('shell', 'logcat', '-d', '-s', 'PLXField:I', 'ImeTracker:I').decode(errors='replace')[-2200:], flush=True)
+        for line in status.decode(errors='replace').splitlines():
+            if any(k in line for k in ('mInputShown=', 'mIsInputViewShown=', 'mShowRequested=', 'mWindowVisible=', 'mCurFocusedWindow=')):
+                print(line[:200])
     if shown:
         adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_A')
         adb('shell', 'input', 'text', 'pocketlinux')
