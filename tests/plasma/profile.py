@@ -1,6 +1,7 @@
 """Measure the disposable Android 16 AVD, without changing production code."""
 from pathlib import Path
 import csv
+import os
 import re
 import statistics
 import subprocess
@@ -148,6 +149,12 @@ time.sleep(1)
 start()
 time.sleep(2)
 shot('resumed')
-assert guest('cat', probe+'finished').isdigit()
-print('PLX_RESUMED', version, guest('cat', probe+'finished'), flush=True)
+counter = guest('cat', probe+'finished')
+assert counter.isdigit()
+# A running guest alone cannot tell us whether Android restored its final frame.
+screen = subprocess.check_output(
+    ['tesseract', work / (version + '-resumed.png'), 'stdout', '-l', 'eng', '--psm', '6'],
+    env=dict(os.environ, OMP_THREAD_LIMIT='1'), timeout=30).decode()
+assert 'BACKGROUND WORK FINISHED ' + counter in screen, (counter, screen[-400:])
+print('PLX_RESUMED', version, counter, 'verified on screen', flush=True)
 cold_start()

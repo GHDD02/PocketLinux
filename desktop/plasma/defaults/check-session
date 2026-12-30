@@ -9,8 +9,14 @@ evaluate() {
 # Subscribe to bus ownership instead of repeatedly spawning three clients
 # and sleeping a full second after every miss. Keep checking the real desktop:
 # plasmashell can own its name before it has created the panels.
-gdbus wait --session --timeout 45 org.kde.KWin
-gdbus wait --session --timeout 45 org.kde.plasmashell
+# Keep at least the previous 90-second allowance for a cold phone. A
+# successful wait returns as soon as the service owns its name.
+for service in org.kde.KWin org.kde.plasmashell; do
+    if ! gdbus wait --session --timeout 90 "$service"; then
+        echo "[plasma] Timed out waiting for $service on D-Bus" >&2
+        exit 1
+    fi
+done
 for i in $(seq 1 90); do
     if evaluate 'if (desktops().length > 0) print("DESKTOP_READY")' | grep -q DESKTOP_READY; then
         if [ -f "$pending" ]; then
