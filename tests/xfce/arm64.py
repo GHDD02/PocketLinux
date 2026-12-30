@@ -24,6 +24,8 @@ def run(build, root, runtime, output, profile=Path("xfce")):
     shutil.copyfile(here.parent / profile / 'probe', tmp / 'probe')
     if plasma:
         (tmp / 'test-dock').touch()
+        if os.getenv('PLX_SOAK') == 'true':
+            (tmp / 'test-soak').touch()
         script = adapter / 'workspace'
         script.write_text(script.read_text().replace('exec plasmashell', '/bin/sh /tmp/probe &\nexec plasmashell'))
     else:
@@ -171,6 +173,9 @@ def run(build, root, runtime, output, profile=Path("xfce")):
             assert background.size == (width, height)
             assert background.convert('L').histogram()[0] < background.width * background.height // 3
             if plasma:
+                if (tmp / 'test-soak').exists():
+                    from soak import exercise as soak
+                    soak(host, root, link, width, height, pump, damage, capture)
                 print('PLASMA_EDITOR_EVENTS', editors, flush=True)
                 assert 1 in editors and 0 in editors, 'Expected editable field focus and blur from KWin'
             print('PLASMA_ARM64_DESKTOP_PASS' if plasma else 'XFCE_ARM64_PANEL_THUNAR_TERMINAL_WEB_OFFICE_PASS', flush=True)

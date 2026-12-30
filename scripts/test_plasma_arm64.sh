@@ -36,5 +36,7 @@ cmp desktop/plasma/pocketlinux-session "$r/usr/local/bin/pocketlinux-session"
   apt-get check
   dpkg-query -W kde-plasma-desktop plasma-desktop plasma-workspace kwin-wayland dolphin konsole libreoffice firefox-esr
   echo PLASMA_PACKAGES_PASS'
-PYTHONPATH="$PWD/tests/stage2" timeout 400 /usr/bin/python3 -B tests/xfce/arm64.py \
+limit=400
+if [[ "${PLX_SOAK:-false}" == true ]]; then limit=800; fi
+PYTHONPATH="$PWD/tests/stage2" timeout "$limit" /usr/bin/python3 -B tests/xfce/arm64.py \
     "$build" "$r" "$runtime" "$PWD/build/plasma-check" plasma

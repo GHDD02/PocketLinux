@@ -59,4 +59,10 @@ else
         sleep 1
     done
 fi
+if [ -f /tmp/test-soak ]; then
+    (
+        while [ ! -f /tmp/soak-start ]; do sleep 1; done
+        konsole --separate -e python3 /tmp/scroll.py
+    ) &
+fi
 libreoffice --writer --norestore --nologo >/tmp/office.log 2>&1
