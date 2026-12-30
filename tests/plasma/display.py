@@ -41,6 +41,7 @@ for step in ('initial', 'patch', 'bitmap', 'automatic', 'again', 'resume'):
     if step == 'automatic':
         logs = adb('logcat', '-d').decode(errors='replace')
         assert 'GLES_SOFTWARE' in logs and 'GLES_PRESENT' not in logs, step
+        print('DISPLAY_AUTO_PASS', next(line for line in logs.splitlines() if 'GLES_SOFTWARE' in line))
     if step in ('initial', 'again', 'resume'):
         logs = adb('logcat', '-d').decode(errors='replace')
         assert 'GLES_PRESENT ' in logs and 'GLES presentation failed' not in logs, step
@@ -65,7 +66,7 @@ for i, mode in enumerate(('again', 'bitmap', 'bitmap', 'again')):
         log = adb('logcat', '-d').decode(errors='replace')
     load = re.search(r'SCREEN_LOAD ms=(\d+) cpu_ms=(\d+)', log)
     assert load, 'no end of stream'
-    print('DISPLAY_BENCH', i, mode, load.group(), flush=True)
+    print('DISPLAY_BENCH', i, 'gles' if mode == 'again' else 'bitmap', load.group(), flush=True)
     time.sleep(.5)
     stats = adb('shell', 'dumpsys', 'SurfaceFlinger', '--timestats', '-dump').decode(errors='replace')
     adb('shell', 'dumpsys', 'SurfaceFlinger', '--timestats', '-disable', '-clear')
