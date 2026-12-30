@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.net.LocalServerSocket;
 import android.net.LocalSocket;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.Log;
 import android.widget.FrameLayout;
 import java.io.File;
@@ -75,7 +76,9 @@ public final class ScreenActivity extends Activity implements Link.Listener {
         super.onNewIntent(intent);
         Older.hideBars(getWindow());
         String phase = intent.getStringExtra("phase");
-        if ("patch".equals(phase)) {
+        if ("load".equals(phase)) {
+            new Thread(this::stream).start();
+        } else if ("patch".equals(phase)) {
             LocalSocket socket = client;
             if (socket == null) throw new IllegalStateException("no client");
             for (int y = 510; y < 581; ++y)
@@ -91,6 +94,30 @@ public final class ScreenActivity extends Activity implements Link.Listener {
             panel.output.enable(true);
         }
         Log.i(Kernel.TAG, "SCREEN_TEST " + phase);
+    }
+
+    // Keep the source, workload and host identical when comparing presentation paths.
+    // Send 300 updates, without manufacturing extra frames while the sender is late.
+    private void stream() {
+        int[] row = new int[1500];
+        LocalSocket socket = client;
+        byte[] line = "d 390 216 1500 648\n".getBytes(StandardCharsets.US_ASCII);
+        long cpu = android.os.Process.getElapsedCpuTime(), start = SystemClock.elapsedRealtime();
+        try {
+            for (int i = 0; i < 300; i++) {
+                long t = SystemClock.elapsedRealtime();
+                java.util.Arrays.fill(row, (i & 1) == 0 ? 0x443399 : 0x006655);
+                for (int y = 216; y < 864; y++) {
+                    pixels.position(y * STRIDE + 390);
+                    pixels.put(row);
+                }
+                socket.getOutputStream().write(line);
+                SystemClock.sleep(Math.max(0, 33 - (SystemClock.elapsedRealtime() - t)));
+            }
+        } catch (IOException failure) { throw new IllegalStateException(failure); }
+        long elapsed = SystemClock.elapsedRealtime() - start;
+        Log.i(Kernel.TAG, "SCREEN_LOAD ms=" + elapsed + " cpu_ms=" +
+                (android.os.Process.getElapsedCpuTime() - cpu));
     }
 
     @Override protected void onDestroy() {

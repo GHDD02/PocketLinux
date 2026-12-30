@@ -126,6 +126,7 @@ jobs:
             ${{ runner.temp }}/plx-emulator/xfce-debug.txt
             ${{ runner.temp }}/plx-emulator/browser.log
             ${{ runner.temp }}/plx-emulator/gles.log
+            ${{ runner.temp }}/plx-emulator/layer-*.txt
             ${{ runner.temp }}/plx-emulator/*profile.log
           if-no-files-found: ignore
           retention-days: 1

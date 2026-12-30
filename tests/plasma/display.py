@@ -1,5 +1,6 @@
 """Compare the composed Android screen with the original XRGB grid at native resolution."""
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -41,3 +42,35 @@ for step in ('initial', 'patch', 'bitmap', 'again', 'resume'):
         logs = adb('logcat', '-d').decode(errors='replace')
         assert 'GLES_PRESENT ' in logs and 'GLES presentation failed' not in logs, step
     print('DISPLAY_SCREEN_PASS', step, screen.size, flush=True)
+
+# Compare actual SurfaceFlinger layers, including frames outside the HWUI overlay.
+for i, mode in enumerate(('again', 'bitmap', 'bitmap', 'again')):
+    def start(phase):
+        adb('shell', 'am', 'start', '-W', '-n', component, '--es', 'phase', phase)
+
+    start(mode)
+    time.sleep(1)
+    adb('logcat', '-c')
+    adb('shell', 'dumpsys', 'SurfaceFlinger', '--timestats', '-clear', '-enable')
+    start('load')
+    for _ in range(45):
+        time.sleep(.5)
+        log = adb('logcat', '-d', '-s', 'PocketLinux:I').decode(errors='replace')
+        if 'SCREEN_LOAD' in log:
+            break
+    else:
+        log = adb('logcat', '-d').decode(errors='replace')
+    load = re.search(r'SCREEN_LOAD ms=(\d+) cpu_ms=(\d+)', log)
+    assert load, 'no end of stream'
+    print('DISPLAY_BENCH', i, mode, load.group(), flush=True)
+    time.sleep(.5)
+    stats = adb('shell', 'dumpsys', 'SurfaceFlinger', '--timestats', '-dump').decode(errors='replace')
+    adb('shell', 'dumpsys', 'SurfaceFlinger', '--timestats', '-disable', '-clear')
+    for line in stats.split('layerName = ')[1:]:
+        if 'ScreenActivity' in line.splitlines()[0]:
+            print('DISPLAY_LAYER', mode, line[:300].replace('\n', ' '), flush=True)
+    (work / ('layer-' + str(i) + '.txt')).write_text(stats)
+    expected.paste((0, 102, 85), (390, 216, 1890, 864))
+    path = work / ('load-' + str(i) + '.png')
+    path.write_bytes(adb('exec-out', 'screencap', '-p'))
+    assert ImageChops.difference(Image.open(path).convert('RGB'), expected).getbbox() is None
