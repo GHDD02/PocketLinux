@@ -42,6 +42,18 @@ import java.util.function.IntUnaryOperator;
  */
 final class PanelView extends View {
     private Link link;
+    DesktopSurface output;
+
+    DesktopSurface createOutput() {
+        setBackgroundColor(Color.TRANSPARENT);
+        output = new DesktopSurface(getContext(), this);
+        return output;
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        if (output != null) output.bind(null);
+        super.onDetachedFromWindow();
+    }
     private Runnable touched = () -> { };
     private final Paint paint = new Paint();
     private final Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -71,6 +83,7 @@ final class PanelView extends View {
             removeCallbacks(matchKeyboard);
         }
         link = l;
+        if (output != null) output.bind(l);
     }
 
     /** When true, zoomed or scaled frames use bilinear filtering; 1:1 frames always stay crisp. */
@@ -141,8 +154,11 @@ final class PanelView extends View {
         Bitmap b = shown;
         if (b == null || getWidth() <= 0 || getHeight() <= 0) return;
         float scale = updateDst();
-        synchronized (b) {
-            canvas.drawBitmap(b, null, dst, paint);
+        if (output == null || !output.place(b, dst, paint.isFilterBitmap())) {
+            if (output != null) canvas.drawColor(Color.BLACK);
+            synchronized (b) {
+                canvas.drawBitmap(b, null, dst, paint);
+            }
         }
         if (!composing.isEmpty()) drawComposing(canvas, scale);
         if (ownPointer()) drawCursor(canvas);
@@ -170,7 +186,7 @@ final class PanelView extends View {
                 top = Math.max(0, visibleBottom - h);
             }
         }
-        boolean exactOneToOne = Math.abs(scale - 1f) < 0.005f;
+        boolean exactOneToOne = Math.round(w) == b.getWidth() && Math.round(h) == b.getHeight();
         if (exactOneToOne) {
             float rl = Math.round(left), rt = Math.round(top);
             dst.set(rl, rt, rl + b.getWidth(), rt + b.getHeight());

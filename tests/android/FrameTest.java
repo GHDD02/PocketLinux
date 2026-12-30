@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.graphics.Bitmap;
 import android.os.Bundle;
+import static android.opengl.GLES30.*;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
@@ -19,6 +20,44 @@ public final class FrameTest extends Instrumentation {
 
     private static void require(boolean ok) {
         if (!ok) throw new AssertionError("frame mismatch");
+    }
+
+    private String testDisplay() {
+        int pitch = W + 13;
+        IntBuffer src = ByteBuffer.allocateDirect(pitch * H * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
+        ByteBuffer out = ByteBuffer.allocateDirect(W * H * 4).order(ByteOrder.nativeOrder());
+        int[] patches = {0, 0, 1, 1, 59, 62, 33, 5, W - 3, H - 11, 3, 11};
+        for (int y = 0; y < H; ++y) {
+            for (int x = 0; x < W; ++x) {
+                int rgb = ((x & 1) << 23) | (((x ^ y) & 1) << 15) | (x * 7 + y * 3) & 255;
+                src.put(y * pitch + x, rgb);
+            }
+        }
+        try (ScreenGl screen = new ScreenGl()) {
+            screen.open(null, W, H);
+            for (int pass = 0; pass <= 1; ++pass) {
+                if (pass == 1) {
+                    for (int i = 0; i < patches.length; i += 4) {
+                        for (int y = patches[i+1]; y < patches[i+1] + patches[i+3]; ++y)
+                            for (int x = patches[i]; x < patches[i] + patches[i+2]; ++x)
+                                src.put(y * pitch + x, 0xaafec952);
+                    }
+                }
+                screen.upload(src.asReadOnlyBuffer(), pitch, W, H, patches, patches.length);
+                screen.draw(H, 0, 0, W, H, true);
+                glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, out);
+                require(glGetError() == GL_NO_ERROR);
+                for (int y = 0; y < H; ++y) {
+                    for (int x = 0; x < W; ++x) {
+                        int actual = out.getInt(((H - 1 - y) * W + x) * 4);
+                        int rgb = src.get(y * pitch + x);
+                        int expected = 0xff000000 | (rgb & 255) << 16 | (rgb & 0xff00) | ((rgb >>> 16) & 255);
+                        if (actual != expected) throw new AssertionError("GL pixel mismatch " + x + "," + y);
+                    }
+                }
+            }
+            return " GLES_PIXELS_PASS " + screen.renderer;
+        }
     }
 
     @Override public void onStart() {
@@ -54,7 +93,7 @@ public final class FrameTest extends Instrumentation {
             for (int i = 0; i < tmp.length; i++) require(tmp[i] == (0xff000000 | buf.get(i)));
             Arrays.sort(old);
             Arrays.sort(direct);
-            result.putString("result", "FRAME_COPY_PASS median_us java=" + old[10]/1000 + " direct=" + direct[10]/1000);
+            result.putString("result", "FRAME_COPY_PASS median_us java=" + old[10]/1000 + " direct=" + direct[10]/1000 + testDisplay());
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             result.putString("error", failure.toString());

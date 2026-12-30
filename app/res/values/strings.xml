@@ -39,6 +39,9 @@
     <string name="display_native">Render KDE at screen resolution</string>
     <string name="display_native_about">Makes text and icons sharper. If the phone runs hot or feels slow, turn this off and restart Debian.</string>
     <string name="auto_keyboard">Open the keyboard when tapping a text field</string>
+    <string name="display_gles">GPU display via OpenGL ES 3</string>
+    <string name="display_bitmap">Bitmap display</string>
+    <string name="display_gles_failed">OpenGL ES unavailable. Using the bitmap display.</string>
     <string name="display_plasma_cpu">KDE uses KWin software rendering.</string>
     <string name="display_smooth_zoom">Smooth scaling when zoomed</string>
     <string name="display_smooth_zoom_about">1:1 view is always crisp. Turn off for sharp nearest-neighbor pixels even when zoomed in.</string>

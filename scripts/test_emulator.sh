@@ -99,9 +99,9 @@ apk=build/emulator-apk/PocketLinux.apk
 if [[ "$profile" == plasma && -d build/plasma-rc1 ]]; then
     build/plasma-rc1/scripts/build_apk.sh --emulator
     apk=build/plasma-rc1/build/emulator-apk/PocketLinux.apk
-elif [[ "$profile" == plasma && -d build/plasma-rc2 ]]; then
-    build/plasma-rc2/scripts/build_apk.sh --emulator
-    apk=build/plasma-rc2/build/emulator-apk/PocketLinux.apk
+elif [[ "$profile" == plasma && -d build/plasma-rc3 ]]; then
+    build/plasma-rc3/scripts/build_apk.sh --emulator
+    apk=build/plasma-rc3/build/emulator-apk/PocketLinux.apk
 fi
 timeout 120 adb wait-for-device
 timeout 150 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
@@ -171,15 +171,20 @@ if [[ "$profile" != labwc ]]; then
   if [[ "$profile" == plasma && -d build/plasma-rc1 ]]; then
     source tests/plasma/upgrade.sh
   fi
-  if [[ "$profile" == plasma && -d build/plasma-rc2 ]]; then
-    python3 -Bu tests/plasma/profile.py "$id" "$work" rc2 | tee "$work/rc2-profile.log"
+  if [[ "$profile" == plasma && -d build/plasma-rc3 ]]; then
+    python3 -Bu tests/plasma/profile.py "$id" "$work" rc3 | tee "$work/rc3-profile.log"
     adb shell am force-stop "$id"
     adb shell run-as "$id" rm -f files/rootfs/tmp/plasma-ready files/pocketlinux.log
     adb install -r -g build/emulator-apk/PocketLinux.apk
     test_frame_copy
+    grep -q GLES_PIXELS_PASS "$work/frame.log"
     adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off
-    python3 -Bu tests/plasma/profile.py "$id" "$work" rc3 | tee "$work/rc3-profile.log"
-    echo PLASMA_RC2_OFFLINE_UPGRADE_PASS
+    python3 -Bu tests/plasma/profile.py "$id" "$work" rc4 | tee "$work/rc4-profile.log"
+    adb logcat -d -t 8000 | grep -E 'GLES_PRESENT|GLES presentation failed' | tail -15 > "$work/gles.log"
+    cat "$work/gles.log"
+    grep -q 'GLES_PRESENT .*frame=2340x1080 viewport=2340x1080' "$work/gles.log"
+    ! grep -q 'presentation failed' "$work/gles.log" || exit 1
+    echo PLASMA_RC3_OFFLINE_UPGRADE_PASS
   elif [[ "${PLX_PROFILE:-false}" == true && "$profile" == plasma ]]; then
     python3 -Bu tests/plasma/profile.py "$id" "$work" current
   fi

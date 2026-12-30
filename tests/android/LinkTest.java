@@ -18,6 +18,14 @@ public final class LinkTest implements Link.Listener {
         assert Link.parseDamage("d" + " 0 0 1 1".repeat(33), regions) == 0;
         for (String invalid : new String[]{"d -1 0 1 1", "d 0 1 2", "d 0 1 2 4294967296", "d  1 2 3 4"})
             assert Link.parseDamage(invalid, regions) == 0;
+        DisplayDamage pending = new DisplayDamage();
+        int[] out = new int[256];
+        pending.add(new int[]{3, 5, 1, 2, 3, 5, 1, 2}, 8);
+        pending.add(new int[]{14, 11, 7, 9}, 4);
+        assert pending.drain(1000, 500, out) == 8 && out[4] == 14 && out[7] == 9;
+        assert pending.drain(1000, 500, out) == 0;
+        for (int i = 0; i < 80; i++) pending.add(new int[]{i, 1, 1, 1}, 4);
+        assert pending.drain(1000, 500, out) == 4 && out[2] == 1000 && out[3] == 500;
         LinkTest listener = new LinkTest();
         Link link = new Link("unused", 0, 2340, 1080, listener, new SessionRun());
         link.take("h");

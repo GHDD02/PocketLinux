@@ -107,6 +107,35 @@ final class Link {
     private volatile LocalSocket socket;
     private final Object connected = new Object();
 
+    // A presenter borrows the live mapping. It must keep its own buffer position
+    // and consume the rectangle list synchronously. A count of zero means refresh all.
+    interface Presenter {
+        boolean offer(Bitmap image, IntBuffer pixels, int stride, int[] rects, int count);
+    }
+
+    private Presenter presenter;
+    private final Object imageLock = new Object();
+
+    void presentTo(Presenter next) {
+        synchronized (imageLock) {
+            presenter = next;
+            if (content && frame != null) next.offer(frame, shared, stride, damage, 0);
+        }
+    }
+
+    void detach(Presenter previous) {
+        synchronized (imageLock) {
+            if (presenter != previous) return;
+            presenter = null;
+            if (frame == null || !content || !open) return;
+            // A static desktop may never send another update after a GL failure.
+            synchronized (frame) {
+                copyRegion(0, 0, frame.getWidth(), frame.getHeight());
+            }
+            listener.onFrame(frame);
+        }
+    }
+
     private IntBuffer shared;
     private volatile Bitmap frame;
     private int stride;
@@ -204,7 +233,7 @@ final class Link {
                 String text = line.toString(StandardCharsets.UTF_8.name());
                 line.reset();
                 if (text.startsWith("f ")) {
-                    map(text, fd);
+                    synchronized (imageLock) { map(text, fd); }
                     fd = null;
                 } else {
                     take(text);
@@ -256,7 +285,7 @@ final class Link {
         }
         switch (line.charAt(0)) {
             case 'd':
-                copy(parseDamage(line, damage));
+                synchronized (imageLock) { copy(parseDamage(line, damage)); }
                 break;
             case 'j':
                 editor = line.equals("j 1");
@@ -393,12 +422,16 @@ final class Link {
             if (w == 0 || h == 0 || w > target.getWidth() - x || h > target.getHeight() - y ||
                     w > stride - x || (long)(y + h - 1) * stride + x + w > shared.capacity()) return;
         }
+        // Preserve the original content/desktop handshake on the CPU. Once it
+        // has succeeded the native mapping goes straight to the display texture.
+        if (content && presenter != null && presenter.offer(target, shared, stride, damage, count)) return;
         synchronized (target) {
             for (int i = 0; i < count; i += 4) {
                 copyRegion(damage[i], damage[i + 1], damage[i + 2], damage[i + 3]);
             }
         }
         listener.onFrame(target);
+        if (content && presenter != null) presenter.offer(target, shared, stride, damage, 0);
     }
 
     private void copyRegion(int x, int y, int w, int h) {

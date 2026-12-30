@@ -369,6 +369,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         // Later: this can be within a layout, as when the phone is turned, which would forget it.
         panel.post(() -> {
             panel.setLayoutParams(at);
+            if (panel.output != null) panel.output.setLayoutParams(new FrameLayout.LayoutParams(at));
             panel.post(this::onSize);
         });
         return true;
@@ -383,6 +384,11 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         frame.setBackgroundColor(Color.BLACK);
         panel = new PanelView(this);
         panel.setSmoothWhenZoomed(savedSmoothZoom());
+        if (Releases.PLASMA_ID.equals(getPackageName())) {
+            DesktopSurface output = panel.createOutput();
+            output.enable(getSharedPreferences("app", MODE_PRIVATE).getBoolean(DesktopSurface.KEY, true));
+            frame.addView(output, new FrameLayout.LayoutParams(-1, -1));
+        }
         frame.addView(panel, new FrameLayout.LayoutParams(-1, -1));
         panel.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             if (r - l != or - ol || b - t != ob - ot) onSize();

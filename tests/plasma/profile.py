@@ -121,7 +121,7 @@ def cold_start():
 
 
 wait_for(probe+'plasma-ready')
-if version == 'rc3':
+if version == 'rc4':
     assert guest('cat', root+'root/persistence-check') == 'work saved before restart'
 else:
     guest('sh', '-c', '"echo work saved before restart > ' + root + 'root/persistence-check && sync"')
@@ -138,6 +138,13 @@ for run in range(1, 4):
     gfx = adb('shell', 'dumpsys', 'gfxinfo', package, 'framestats').decode()
     print('PLX_UI', version, run, re.findall(r'(?:Total frames rendered|Janky frames|\d+th percentile): .*', gfx)[:6])
     timings(gfx, run)
+    if version != 'rc3':
+        # The desktop has its own layer. gfxinfo only measures the Android UI above it.
+        log = adb('logcat', '-d', '-t', '4000').decode(errors='replace')
+        swaps = [row for row in log.splitlines() if 'GLES_PRESENT' in row]
+        print('PLX_GL', run, swaps[-1] if swaps else 'No surface log', flush=True)
+        if 'GLES presentation failed' in log:
+            print([row for row in log.splitlines() if 'GLES presentation failed' in row][-2:])
 memory('terminal', procs)
 shot('terminal')
 adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')

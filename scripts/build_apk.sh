@@ -64,7 +64,7 @@ elif [[ "$ID" == com.pocketlinux.app.xfce || "$ID" == com.pocketlinux.app.plasma
     if [[ "$ABI" == x86_64 ]]; then
       sed -i '/^exec plasmashell/i /bin/sh /tmp/probe &' "$OUT/apk/assets/plasma/workspace"
     fi
-    sed -i 's/versionCode="4"/versionCode="9"/;s/versionName="0.4.0"/versionName="0.6.0-rc3"/' "$OUT/AndroidManifest.xml"
+    sed -i 's/versionCode="4"/versionCode="10"/;s/versionName="0.4.0"/versionName="0.6.0-rc4"/' "$OUT/AndroidManifest.xml"
   else
     sed -i 's/versionCode="4"/versionCode="6"/;s/versionName="0.4.0"/versionName="0.5.0-rc2"/' "$OUT/AndroidManifest.xml"
     "$ROOT/scripts/desktop_assets.sh" "$OUT/apk/assets/xfce" "$ABI" --background-only
