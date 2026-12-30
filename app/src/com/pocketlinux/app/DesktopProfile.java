@@ -28,10 +28,14 @@ final class DesktopProfile {
 
     /** The APK owns the adapter. Plasma owns the user's settings and layout. */
     static void installPlasma(Path root, Source source) throws IOException {
+        installPlasma(root, source, false);
+    }
+
+    static void installPlasma(Path root, Source source, boolean virgl) throws IOException {
         Path config = directory(directory(root, "root"), ".config");
         Path runtime = directory(directory(directory(root, "run"), "pocket"), "plasma");
         Files.deleteIfExists(runtime.resolve("session-ready"));
-        for (String name : new String[]{"session", "workspace", "check-session", "layout.js", "input.py", "video.py"}) {
+        for (String name : new String[]{"session", "workspace", "check-session", "layout.js", "input.py", "video.py", "draw.py"}) {
             Path tmp = Files.createTempFile(runtime, ".plasma-", null);
             try (InputStream in = source.open("plasma/" + name)) {
                 Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
@@ -49,6 +53,7 @@ final class DesktopProfile {
             seed(config, name, profile);
         seed(directory(config, "gtk-3.0"), "settings.ini", profile);
         Path usr = directory(root, "usr");
+        if (virgl) seedExecutable(directory(directory(usr, "local"), "bin"), "pocket-gpu", profile);
         // Debian's browser/defaults/syspref points here. Never follow a guest symlink on Android.
         seed(directory(directory(root, "etc"), "firefox-esr"), "pocketlinux.js", profile);
         seedExecutable(directory(directory(usr, "local"), "bin"), "libreoffice", profile);

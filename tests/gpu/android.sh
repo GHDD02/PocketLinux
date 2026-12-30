@@ -3,7 +3,7 @@ id=com.pocketlinux.app.plasma
 docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive debian:trixie-slim \
   sh -ec 'apt-get update -qq && apt-get install -y --no-install-recommends \
     python3 libegl1 libegl-mesa0 libgles2 libgl1-mesa-dri && apt-get clean' >"$work/packages.log"
-docker cp tests/gpu/draw.py plx-test-image:/tmp/draw.py
+docker cp desktop/plasma/defaults/draw.py plx-test-image:/tmp/draw.py
 docker export plx-test-image | zstd -1 -T2 -o "$work/root.tar.zst"
 export PLX_TEST_SIZE="$(stat -c %s "$work/root.tar.zst")"
 export PLX_TEST_SHA256="$(sha256sum "$work/root.tar.zst" | cut -d' ' -f1)"
@@ -27,7 +27,7 @@ set -eu
 lib=$1
 root=$PWD/files/rootfs
 umask 077
-"$lib/libplxvirgl.so" --no-fork --use-egl-surfaceless --use-gles --socket-path "$root/tmp/plx.sock" &
+"$lib/libplxvirgl.so" --no-fork --multi-clients --use-egl-surfaceless --use-gles --socket-path "$root/tmp/plx.sock" &
 server=$!
 trap 'kill "$server" 2>/dev/null || true' EXIT
 sleep 1

@@ -59,6 +59,10 @@ final class Kernel {
         return new File(ctx.getApplicationInfo().nativeLibraryDir, "libpntsound.so");
     }
 
+    File virglBinary() {
+        return new File(ctx.getApplicationInfo().nativeLibraryDir, "libplxvirgl.so");
+    }
+
     File vulkanBinary() {
         return new File(ctx.getApplicationInfo().nativeLibraryDir, "libpntvk.so");
     }
@@ -194,15 +198,21 @@ final class Kernel {
         cmd.add("--vulkan");
         cmd.add(vulkanBinary().getAbsolutePath());
         cmd.add("--gpu");
-        cmd.add(terminal || Gpu.unfit() ? "0" : "1");
+        // The Plasma archive has no usable Pocket ICD. Do not start a GPU
+        // daemon at login or shadow Debian's Vulkan ICD selection globally.
+        cmd.add(terminal || Releases.PLASMA_ID.equals(ctx.getPackageName()) || Gpu.unfit() ? "0" : "1");
         if (terminal) {
             cmd.add("--terminal");
         } else {
             try {
                 if (Releases.PLASMA_ID.equals(ctx.getPackageName())) {
+                    if (virglBinary().canExecute()) {
+                        cmd.add("--virgl");
+                        cmd.add(virglBinary().getAbsolutePath());
+                    }
                     cmd.add("--plasma-scale");
                     cmd.add(String.valueOf(nativePixels ? DesktopGeometry.plasmaScale(width, height, dpi) : 120));
-                    DesktopProfile.installPlasma(root().toPath(), ctx.getAssets()::open);
+                    DesktopProfile.installPlasma(root().toPath(), ctx.getAssets()::open, virglBinary().canExecute());
                 } else if (Releases.XFCE_ID.equals(ctx.getPackageName())) {
                     DesktopProfile.installXfce(root().toPath(), ctx.getAssets()::open);
                 } else {
@@ -354,6 +364,7 @@ final class Kernel {
                 binary().getAbsolutePath(),
                 setupBinary().getAbsolutePath(),
                 soundBinary().getAbsolutePath(),
+                virglBinary().getAbsolutePath(),
                 vulkanBinary().getAbsolutePath());
         File[] procs = new File("/proc").listFiles();
         if (procs == null) return;

@@ -14,6 +14,7 @@ JAVAC="${JAVA_HOME:+$JAVA_HOME/bin/}javac"
 OUT="$ROOT/build-apk"
 ID="${POCKETLINUX_APP_ID:-com.pocketlinux.app}"
 profile=
+lab=${PLX_GRAPHICS_LAB:-${PLX_GPU_TEST:-false}}
 ABI=arm64-v8a
 NATIVE="$ROOT/build/android"
 BINS=(pocketlinux pocketlinux_host plxsetup)
@@ -29,7 +30,7 @@ if [[ "${1:-}" == --emulator ]]; then
   cmake -S "$ROOT" -B "$NATIVE" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-29
-  if [[ "${PLX_GPU_TEST:-false}" == true ]]; then BINS+=(pntgl pntvk); fi
+  if [[ "$lab" == true ]]; then BINS+=(pntgl pntvk); fi
   cmake --build "$NATIVE" --target "${BINS[@]}" plxframe
 else
   "$ROOT/scripts/build_native.sh"
@@ -69,6 +70,9 @@ elif [[ "$ID" == com.pocketlinux.app.xfce || "$ID" == com.pocketlinux.app.plasma
   else
     sed -i 's/versionCode="4"/versionCode="6"/;s/versionName="0.4.0"/versionName="0.5.0-rc2"/' "$OUT/AndroidManifest.xml"
     "$ROOT/scripts/desktop_assets.sh" "$OUT/apk/assets/xfce" "$ABI" --background-only
+  fi
+  if [[ "$lab" == true && "$profile" == plasma ]]; then
+    sed -i 's/versionCode="10"/versionCode="11"/;s/versionName="0.6.0-rc4"/versionName="0.6.0-rc5-lab"/' "$OUT/AndroidManifest.xml"
   fi
   printf '%s\n' "$sha" "$bytes" "$url" > "$OUT/apk/assets/$profile.sha256"
   sed -i "s|android:label=\"@string/app_name\"|android:label=\"PocketLinux ${profile^}\"|;s|@drawable/ic_launcher|@drawable/ic_$profile|;s|@style/App\"|@style/Xfce\"|" "$OUT/AndroidManifest.xml"
@@ -116,7 +120,7 @@ for bin in "${BINS[@]}"; do
   cp "$NATIVE/$bin" "$OUT/apk/lib/$ABI/lib$bin.so"
 done
 cp "$NATIVE/libplxframe.so" "$OUT/apk/lib/$ABI/"
-if [[ "${PLX_GPU_TEST:-false}" == true ]]; then
+if [[ "$lab" == true && "$profile" == plasma ]]; then
   arch=x86_64
   if [[ "$ABI" == arm64-v8a ]]; then arch=aarch64; fi
   ANDROID_NDK_HOME="$NDK" "$ROOT/scripts/build_virgl.sh" "$arch" "$OUT/virgl"

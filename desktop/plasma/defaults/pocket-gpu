@@ -1,0 +1,55 @@
+#!/usr/bin/python3 -IS
+"""Opt-in VirGL launcher. Keep the software KWin session untouched."""
+import os
+import socket
+import stat
+import subprocess
+import sys
+import time
+
+check = len(sys.argv) == 2 and sys.argv[1] == "--check"
+if len(sys.argv) < 2:
+    sys.exit("Usage: pocket-gpu --check | pocket-gpu PROGRAM [ARG ...]")
+path = "/run/pocket/virgl.sock"
+env = os.environ.copy()
+# virpipe is a Gallium backend loaded by Mesa's swrast loader. The vtest
+# server on Android selects the actual GLES implementation.
+env.update(LIBGL_ALWAYS_SOFTWARE="1", GALLIUM_DRIVER="virpipe", VTEST_SOCKET_NAME=path)
+for key in ("QT_QUICK_BACKEND", "VK_DRIVER_FILES", "VK_ICD_FILENAMES", "MESA_LOADER_DRIVER_OVERRIDE"):
+    env.pop(key, None)
+
+
+def try_driver():
+    with socket.socket(socket.AF_UNIX) as control:
+        control.settimeout(2)
+        control.connect("/run/pocket/control.sock")
+        control.sendall(b"virgl\n")
+    for _ in range(100):
+        try:
+            if stat.S_ISSOCK(os.lstat(path).st_mode):
+                break
+        except FileNotFoundError:
+            pass
+        time.sleep(0.03)
+    else:
+        raise RuntimeError("no response from Android")
+    probe = subprocess.run(["/usr/bin/python3", "-IS", "/run/pocket/plasma/draw.py"],
+                           timeout=12, env=dict(env, EGL_PLATFORM="surfaceless"), stdout=subprocess.PIPE,
+                           text=True, check=True)
+    print(probe.stdout, end="", flush=True)
+    if "DEBIAN_DRAW_PASS" not in probe.stdout:
+        raise RuntimeError("failed shader test")
+    if any(driver in probe.stdout.lower() for driver in ("swiftsh", "swifts...", "android emulator", "llvmpipe", "lavapipe", "softpipe")):
+        raise RuntimeError("software renderer")
+
+
+try:
+    try_driver()
+except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+    print("VirGL unavailable:", error, file=sys.stderr)
+    if check:
+        sys.exit(1)
+    env = os.environ.copy()
+if not check:
+    # Never restart an application that may have already modified user files.
+    os.execvpe(sys.argv[1], sys.argv[1:], env)

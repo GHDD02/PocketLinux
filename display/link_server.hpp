@@ -22,6 +22,7 @@ struct LinkCallbacks {
     std::function<void(const std::string& dns_csv)> on_dns;
     std::function<void(bool recording)> on_sound_wake;
     std::function<void()> on_vulkan_wake;
+    std::function<void()> on_virgl_wake;
 };
 
 class LinkServer {

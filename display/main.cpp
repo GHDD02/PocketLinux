@@ -7,9 +7,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/prctl.h>
 #include <sys/signalfd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -105,6 +107,25 @@ pid_t spawn_sound_daemon(const std::string& sound_bin, int sound_fd, sound::Shar
     sound_hdr->wanted.store(0, std::memory_order_release);
     fprintf(stderr, "[host] spawned sound daemon pid=%d (%s)\n", static_cast<int>(pid), sound_bin.c_str());
     return pid;
+}
+
+// Only the explicitly enabled lab build supplies this binary. Never start the
+// server during login, pass guest arguments to it, or inherit desktop sockets.
+pid_t start_virgl(const std::string& binary, const std::string& socket) {
+    if (binary.empty() || socket.size() >= sizeof(sockaddr_un::sun_path)) return -1;
+    const pid_t parent = getpid();
+    pid_t pid = fork();
+    if (pid != 0) return pid;
+    if (prctl(PR_SET_PDEATHSIG, SIGKILL) != 0 || getppid() != parent) _exit(1);
+    sigset_t empty;
+    sigemptyset(&empty);
+    sigprocmask(SIG_SETMASK, &empty, nullptr);
+    for (int fd = 3; fd < 1024; ++fd) close(fd);
+    umask(0077);
+    execl(binary.c_str(), binary.c_str(), "--no-fork", "--multi-clients", "--use-gles",
+          "--use-egl-surfaceless", "--socket-path", socket.c_str(), (char*)nullptr);
+    perror("[host] exec virgl");
+    _exit(127);
 }
 
 pid_t spawn_vulkan_daemon(const std::string& vulkan_bin,
@@ -251,7 +272,7 @@ int main(int argc, char** argv) {
     std::string root;
     std::string runtime;
     std::string sound_bin;
-    std::string vulkan_bin;
+    std::string vulkan_bin, virgl_bin;
     int gpu_flag = -1;
     bool terminal = false;
     std::string phone;
@@ -269,6 +290,7 @@ int main(int argc, char** argv) {
         else if (a == "--root" && i + 1 < argc) root = argv[++i];
         else if (a == "--runtime" && i + 1 < argc) runtime = argv[++i];
         else if (a == "--sound" && i + 1 < argc) sound_bin = argv[++i];
+        else if (a == "--virgl" && i + 1 < argc) virgl_bin = argv[++i];
         else if (a == "--vulkan" && i + 1 < argc) vulkan_bin = argv[++i];
         else if (a == "--desktop-language" && i + 1 < argc) desktop_language = argv[++i];
         else if (a == "--terminal") terminal = true;
@@ -357,6 +379,9 @@ int main(int argc, char** argv) {
     }
     pid_t sound_pid = -1;
     pid_t vk_pid = -1;
+    pid_t virgl_pid = -1;
+    const std::string virgl_sock = root + "/run/pocket/virgl.sock";
+    if (!virgl_bin.empty()) unlink(virgl_sock.c_str());
     std::string vk_sock_path = root + "/run/pocket/vk.sock";
     unlink(vk_sock_path.c_str());
 
@@ -404,6 +429,10 @@ int main(int argc, char** argv) {
     cb.on_sound_wake = [&](bool recording) {
         if (recording) link.send_recording();
         spawn_sound_daemon(sound_bin, sound_fd, sound_hdr, sound_pid);
+    };
+    cb.on_virgl_wake = [&]() {
+        if (virgl_pid < 0 && !terminal && !virgl_bin.empty())
+            virgl_pid = start_virgl(virgl_bin, virgl_sock);
     };
     cb.on_vulkan_wake = [&]() {
         spawn_vulkan_daemon(vulkan_bin, vk_sock_path, gpu_enabled, vk_pid);
@@ -482,6 +511,9 @@ int main(int argc, char** argv) {
                         while ((wp = waitpid(-1, &st, WNOHANG)) > 0) {
                             if (wp == sound_pid) {
                                 sound_pid = -1;
+                            } else if (wp == virgl_pid) {
+                                virgl_pid = -1;
+                                unlink(virgl_sock.c_str());
                             } else if (wp == vk_pid) {
                                 vk_pid = -1;
                             } else if (wp == guest_pid) {
@@ -510,6 +542,11 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (virgl_pid > 0) {
+        kill(virgl_pid, SIGKILL);
+        waitpid(virgl_pid, nullptr, 0);
+        unlink(virgl_sock.c_str());
+    }
     if (vk_pid > 0) {
         kill(vk_pid, SIGTERM);
         waitpid(vk_pid, nullptr, 0);

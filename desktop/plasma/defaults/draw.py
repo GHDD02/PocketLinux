@@ -57,6 +57,17 @@ def draw():
         raise RuntimeError("Mesa did not select VirGL")
     if os.getenv("GALLIUM_DRIVER") == "zink" and "zink" not in renderer.lower():
         raise RuntimeError("Mesa did not select Zink")
+    # Use an explicit RGBA target for readback. VirGL may expose an opaque
+    # or BGRA default framebuffer, independently of the EGL config.
+    texture, target = u32(), u32()
+    gl.glGenTextures(1, c.byref(texture))
+    gl.glBindTexture(0x0DE1, texture)
+    gl.glTexParameteri(0x0DE1, 0x2801, 0x2600)
+    gl.glTexImage2D(0x0DE1, 0, 0x1908, n, n, 0, 0x1908, 0x1401, None)
+    gl.glGenFramebuffers(1, c.byref(target))
+    gl.glBindFramebuffer(0x8D40, target)
+    gl.glFramebufferTexture2D(0x8D40, 0x8CE0, 0x0DE1, texture, 0)
+    checked(gl.glCheckFramebufferStatus(0x8D40) == 0x8CD5, "RGBA framebuffer")
     program = gl.glCreateProgram()
     # ES 2 compatible shaders also work on higher versions. Query the actual
     # context above and never force a version unsupported by the driver.
@@ -95,8 +106,12 @@ void main() {
         gl.glReadPixels(0, 0, n, n, 0x1908, 0x1401, result)
         expected = bytes(255 * v for y in range(2) for x in range(n)
                          for v in ((x ^ k) & 1, y, k, 1)) * (n // 2)
-        if gl.glGetError() or bytes(result) != expected:
-            raise RuntimeError(f"pixel mismatch in phase {k}")
+        error = gl.glGetError()
+        actual = bytes(result)
+        if error or actual != expected:
+            offset = next((i for i, (a, b) in enumerate(zip(actual, expected)) if a != b), 0)
+            raise RuntimeError(f"phase {k} error={error:#x} byte={offset} "
+                               f"actual={actual[offset:offset+16].hex()} expected={expected[offset:offset+16].hex()}")
     start = time.monotonic()
     for k in range(100):
         gl.glUniform1i(phase, k)
