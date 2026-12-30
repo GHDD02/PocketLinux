@@ -79,3 +79,86 @@
     } else if (use_context == CONTEXT_EGL_EXTERNAL) {
        free(egl);
        egl = NULL;
+--- a/src/vrend/vrend_winsys_egl.c
++++ b/src/vrend/vrend_winsys_egl.c
+@@ -186,6 +186,27 @@
+    return virgl_egl_get_funcs(egl);
+ }
+
++/* EGL 1.5 promotes KHR_create_context and KHR_surfaceless_context.
++ * Older Android drivers may need a small pbuffer for each bound context.
++ * Destroying a current surface defers its release until it is unbound. */
++static EGLBoolean android_bind(struct virgl_egl *egl, EGLContext ctx)
++{
++   if (!ctx || has_bit(egl->extension_bits, EGL_KHR_SURFACELESS_CONTEXT)) {
++      if (eglMakeCurrent(egl->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE, ctx))
++         return EGL_TRUE;
++      if (!ctx)
++         return EGL_FALSE;
++   }
++
++   const EGLint size[] = { EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE };
++   EGLSurface surface = eglCreatePbufferSurface(egl->egl_display, egl->egl_conf, size);
++   if (!surface)
++      return EGL_FALSE;
++   EGLBoolean bound = eglMakeCurrent(egl->egl_display, surface, surface, ctx);
++   eglDestroySurface(egl->egl_display, surface);
++   return bound;
++}
++
+ static bool virgl_egl_check_extensions(struct virgl_egl *egl)
+ {
+    if (!has_bits(egl->extension_bits, EGL_KHR_SURFACELESS_CONTEXT | EGL_KHR_CREATE_CONTEXT)) {
+@@ -314,7 +335,7 @@
+       EGL_NONE,
+    };
+    static const EGLint ctx_att[] = {
+-      EGL_CONTEXT_CLIENT_VERSION, 2,
++      EGL_CONTEXT_CLIENT_VERSION, 3,
+       EGL_NONE
+    };
+    EGLBoolean success;
+@@ -403,8 +424,8 @@
+    if (!virgl_egl_add_extensions(egl, extensions))
+       goto fail;
+
+-   if (!virgl_egl_check_extensions(egl))
+-      goto fail;
++   if (major > 1 || (major == 1 && minor >= 5))
++      egl->extension_bits |= EGL_KHR_CREATE_CONTEXT | EGL_KHR_SURFACELESS_CONTEXT;
+
+    if (gles)
+       api = EGL_OPENGL_ES_API;
+@@ -424,8 +445,10 @@
+    if (!egl->egl_ctx)
+       goto fail;
+
+-   eglMakeCurrent(egl->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE,
+-                  egl->egl_ctx);
++   if (!android_bind(egl, egl->egl_ctx)) {
++      eglDestroyContext(egl->egl_display, egl->egl_ctx);
++      goto fail;
++   }
+
+    if (virgl_egl_supports_fences(egl)) {
+       egl->signaled_fence = eglCreateSyncKHR(egl->egl_display,
+@@ -627,6 +650,9 @@
+       EGL_NONE
+    };
+
++   if (!has_bit(egl->extension_bits, EGL_KHR_CREATE_CONTEXT))
++      ctx_att[2] = EGL_NONE;
++
+    if (vparams->compat_ctx) {
+       ctx_att[4] = EGL_CONTEXT_OPENGL_PROFILE_MASK;
+       ctx_att[5] = EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT;
+@@ -649,8 +675,7 @@
+ {
+    EGLContext egl_ctx = (EGLContext)virglctx;
+
+-   return eglMakeCurrent(egl->egl_display, EGL_NO_SURFACE, EGL_NO_SURFACE,
+-                         egl_ctx) ? 0 : -1;
++   return android_bind(egl, egl_ctx) ? 0 : -1;
+ }
+
+ virgl_renderer_gl_context virgl_egl_get_current_context(UNUSED struct virgl_egl *egl)

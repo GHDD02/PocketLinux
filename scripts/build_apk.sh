@@ -77,6 +77,10 @@ EXTRA_TESTS=()
 if [[ "$ABI" == x86_64 && "$profile" == plasma ]]; then
   sed -i '/<\/manifest>/i\    <instrumentation android:name="com.pocketlinux.app.FrameTest" android:targetPackage="com.pocketlinux.app.plasma" />' "$OUT/AndroidManifest.xml"
   EXTRA_TESTS+=("$ROOT/tests/android/FrameTest.java")
+  if [[ "${PLX_GPU_TEST:-false}" == true ]]; then
+    sed -i '/<\/manifest>/i\    <instrumentation android:name="com.pocketlinux.app.CodecTest" android:targetPackage="com.pocketlinux.app.plasma" />' "$OUT/AndroidManifest.xml"
+    EXTRA_TESTS+=("$ROOT/tests/android/CodecTest.java")
+  fi
   if [[ "${PLX_DISPLAY_ONLY:-false}" == true ]]; then
     sed -i '/<\/application>/i\        <activity android:name="com.pocketlinux.app.ScreenActivity" android:screenOrientation="landscape" android:launchMode="singleTask" android:exported="true" />' "$OUT/AndroidManifest.xml"
     EXTRA_TESTS+=("$ROOT/tests/android/ScreenActivity.java")
@@ -118,6 +122,7 @@ if [[ "${PLX_GPU_TEST:-false}" == true ]]; then
   ANDROID_NDK_HOME="$NDK" "$ROOT/scripts/build_virgl.sh" "$arch" "$OUT/virgl"
   cp "$OUT/virgl/libplxvirgl.so" "$OUT/apk/lib/$ABI/"
   cp "$OUT/virgl/"*.txt "$OUT/apk/assets/"
+  cp -R "$ROOT/driver/video/fixtures" "$OUT/apk/assets/codecs"
 fi
 STRIP="$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip 2>/dev/null | head -1 || true)"
 [[ -n "$STRIP" ]] && "$STRIP" --strip-debug "$OUT"/apk/lib/"$ABI"/*.so

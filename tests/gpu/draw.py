@@ -1,7 +1,6 @@
 """Render in the installed Debian Mesa, including fragment shader and readback."""
 import ctypes as c
 import os
-import sys
 import time
 
 egl = c.CDLL("libEGL.so.1")

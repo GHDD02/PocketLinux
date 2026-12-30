@@ -14,6 +14,7 @@ adb install -g build/emulator-apk/PocketLinux.apk
 base="$(adb shell pm path "$id" | tr -d '\r' | sed -n 's/^package:\(.*\)\/base.apk$/\1/p')"
 [[ -n "$base" ]]
 lib="$base/lib/x86_64"
+timeout 65 adb shell am instrument -w "$id/com.pocketlinux.app.CodecTest" | tee "$work/codec.log"
 for driver in pntgl pntvk; do
   timeout 30 adb shell run-as "$id" "$lib/lib$driver.so" --probe
   timeout 30 adb shell run-as "$id" "$lib/lib$driver.so" --triangle
@@ -37,3 +38,4 @@ for d in llvmpipe virpipe virpipe; do
 done
 echo ANDROID_DEBIAN_VIRGL_PASS
 DEVICE
+grep -q ANDROID_CODEC_PASS "$work/codec.log"
