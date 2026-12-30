@@ -16,7 +16,25 @@ done
 grep -q 'applications:firefox-esr.desktop' "$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc" ||
     { sleep 5; grep -q 'applications:firefox-esr.desktop' "$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"; }
 touch /tmp/plasma-ready
-while [ ! -f /tmp/show-files ]; do sleep 1; done
+while [ ! -f /tmp/show-files ]; do
+    if [ -f /tmp/animate ]; then
+        konsole --separate -e /bin/bash -c 'python3 -c "
+from pathlib import Path
+import time
+Path(\"/tmp/animated\").touch()
+counter=0
+while not Path(\"/tmp/finish\").exists():
+    print(str(counter) + \"  scrolling test  \" * 5, flush=True)
+    counter += 1
+    time.sleep(.033)
+print(\"BACKGROUND WORK FINISHED\", counter, flush=True)
+Path(\"/tmp/finished\").write_text(str(counter))
+"; exec /bin/bash' &
+        wait
+        exit 0
+    fi
+    sleep 1
+done
 if [ ! -f /tmp/test-dock ]; then dolphin /root & fi
 while [ ! -f /tmp/show-term ]; do sleep 1; done
 konsole --separate -e /bin/bash -c 'cat /etc/debian_version; touch /tmp/term-ready; exec /bin/bash' &

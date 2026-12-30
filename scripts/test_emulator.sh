@@ -167,6 +167,9 @@ if [[ "$profile" != labwc ]]; then
   if [[ "$profile" == plasma && -d build/plasma-rc1 ]]; then
     source tests/plasma/upgrade.sh
   fi
+  if [[ "${PLX_PROFILE:-false}" == true && "$profile" == plasma ]]; then
+    python3 -Bu tests/plasma/profile.py "$id" "$work" current
+  fi
   source tests/xfce/emulator.sh
   exit 0
 fi
