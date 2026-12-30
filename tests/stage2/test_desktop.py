@@ -20,7 +20,15 @@ foot -o colors.background=175c73 /bin/sh -c '
     echo PocketLinux
     read -r line
     echo "$line" > /tmp/desktop-input
-    wlr-randr > /tmp/desktop-outputs
+    # The outer framebuffer resize can precede Labwc publishing its new
+    # output mode. Query the actual Wayland state until it catches up.
+    tries=0
+    while [ "$tries" -lt 50 ]; do
+        wlr-randr > /tmp/desktop-outputs || exit 1
+        grep -Fq "640x960 px (current)" /tmp/desktop-outputs && break
+        tries=$((tries + 1))
+        sleep 0.1
+    done
     sleep 30
 ' >/tmp/desktop-foot.log 2>&1 &
 """
