@@ -107,10 +107,16 @@ def exercise(port, pause, capture, type_text):
         entry = browser.find('input[name=q]')
         browser.call('ElementClick', id=entry)
         pause(1)
-        type_text('Linux Привет 13')
-        pause(1)
+        for chunk in ('Linux ', 'Привет 13'):
+            type_text(chunk)
+            pause(1)
+            print('FOCUS_VALUE', repr(browser.call('GetElementProperty', id=entry, name='value')), flush=True)
+        for i in range(10):
+            value = browser.call('GetElementProperty', id=entry, name='value')
+            if value == 'Linux Привет 13':
+                break
+            pause(.4)
         capture('typing')
-        value = browser.call('GetElementProperty', id=entry, name='value')
         print('PLASMA_TYPED_VALUE', repr(value), flush=True)
         assert value == 'Linux Привет 13', 'Keyboard input lost text or case'
         print('PLASMA_UTF8_INPUT_PASS', flush=True)

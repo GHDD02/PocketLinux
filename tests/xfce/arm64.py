@@ -24,6 +24,11 @@ def run(build, root, runtime, output, profile=Path("xfce")):
     shutil.copyfile(here.parent / profile / 'probe', tmp / 'probe')
     if plasma:
         (tmp / 'test-dock').touch()
+        probe = adapter / 'input.py'
+        probe.write_text(probe.read_text()
+                         .replace('if obj == 1 and opcode == 0:', 'print("FOCUS_EVENT", obj, opcode, size, file=sys.stderr)\n            if obj == 1 and opcode == 0:')
+                         .replace('if not packet:', 'print("FOCUS_PACKET", len(packet), context, generation, serial, file=sys.stderr)\n            if not packet:')
+                         .replace('request(display, context, 1, payload)', 'print("FOCUS_COMMIT", len(payload), file=sys.stderr)\n        request(display, context, 1, payload)'))
         script = adapter / 'workspace'
         script.write_text(script.read_text().replace('exec plasmashell', '/bin/sh /tmp/probe &\nexec plasmashell'))
     else:
@@ -61,6 +66,7 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                 for line in lines:
                     if line.startswith('j '):
                         editors.append(int(line.split()[1]))
+                        print("FOCUS_ANDROID", editors[-1], flush=True)
                     if line.startswith('f '):
                         w, h, stride, offset = map(int, line.split()[1:])
                         if frame:
