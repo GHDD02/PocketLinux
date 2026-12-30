@@ -1,5 +1,6 @@
 """Measure the disposable Android 16 AVD, without changing production code."""
 from pathlib import Path
+import csv
 import re
 import statistics
 import subprocess
@@ -58,6 +59,39 @@ def sample():
     return time.monotonic(), procs
 
 
+def memory(label, processes):
+    # Summing RSS counts shared libraries multiple times. Count shared pages
+    # proportionally when the Android kernel lets run-as read the rollups.
+    pids = [pid.split()[0] for pid, _ in processes]
+    paths = ' '.join('/proc/' + pid + '/smaps_rollup' for pid in pids if pid.isdigit())
+    data = adb('shell', '-T', 'run-as', package, 'sh',
+               script=('cat ' + paths + ' 2>/dev/null || true\n').encode()).decode()
+    kb = re.findall(r'^Pss:\s+(\d+)', data, re.M)
+    mib = round(sum(map(int, kb)) / 1024) if len(kb) == len(pids) else 'incomplete'
+    print('PLX_MEMORY', version, label, 'pss_MiB', mib, 'read', len(kb), 'of', len(pids))
+
+
+def timings(gfx, run):
+    # Android keeps a ring of the most recent frames for each window. Ignore
+    # incomplete records, re-layout frames, and clocks unavailable on this API.
+    rows = []
+    for block in gfx.split('---PROFILEDATA---')[1::2]:
+        for row in csv.DictReader(block.strip().splitlines()):
+            if row.get('Flags') == '0':
+                rows.append(row)
+    for begin, end in [('IntendedVsync', 'Vsync'), ('Vsync', 'SyncQueued'),
+                       ('SyncQueued', 'SyncStart'), ('SyncStart', 'IssueDrawCommandsStart'),
+                       ('IssueDrawCommandsStart', 'SwapBuffers'), ('SwapBuffers', 'FrameCompleted')]:
+        ms = []
+        for row in rows:
+            a, b = row.get(begin), row.get(end)
+            if a and b and a.isdigit() and b.isdigit() and 0 < int(a) <= int(b) < 2**63 - 1:
+                ms.append((int(b)-int(a)) / 1e6)
+        if ms:
+            print('PLX_TIMING', version, run, begin, end, len(ms), 'p50_ms',
+                  round(statistics.median(ms), 2), 'p95_ms', round(sorted(ms)[int(.95*len(ms))], 2))
+
+
 def measure(label, duration):
     start_time, first = sample()
     time.sleep(duration)
@@ -69,6 +103,7 @@ def measure(label, duration):
           'sum_rss_MiB=%d' % (sum(p[1] for p in last.values()) / 256),
           'processes=%d' % len(last), 'top', [(p[0], round(ticks[p]/dt, 1))
             for p in sorted(ticks, key=ticks.get, reverse=True)[:5]], flush=True)
+    return last
 
 
 def cold_start():
@@ -92,18 +127,21 @@ else:
 starts = [cold_start() for _ in range(5)]
 print('PLX_START_MEDIAN_MS', version, statistics.median(starts), flush=True)
 time.sleep(5)
-measure('idle', 8)
+memory('idle', measure('idle', 8))
 guest('touch', probe+'animate')
 wait_for(probe+'animated')
 time.sleep(2)
-adb('shell', 'dumpsys', 'gfxinfo', package, 'reset')
-measure('terminal', 10)
+for run in range(1, 4):
+    adb('shell', 'dumpsys', 'gfxinfo', package, 'reset')
+    procs = measure('terminal', 10)
+    gfx = adb('shell', 'dumpsys', 'gfxinfo', package, 'framestats').decode()
+    print('PLX_UI', version, run, re.findall(r'(?:Total frames rendered|Janky frames|\d+th percentile): .*', gfx)[:6])
+    timings(gfx, run)
+memory('terminal', procs)
 shot('terminal')
-gfx = adb('shell', 'dumpsys', 'gfxinfo', package).decode()
-print('PLX_UI', version, re.findall(r'(?:Total frames rendered|Janky frames|\d+th percentile): .*', gfx)[:6])
 adb('shell', 'input', 'keyevent', 'KEYCODE_HOME')
 time.sleep(2)
-measure('hidden-terminal', 12)
+memory('hidden-terminal', measure('hidden-terminal', 12))
 guest('touch', probe+'finish')
 wait_for(probe+'finished')
 time.sleep(1)
