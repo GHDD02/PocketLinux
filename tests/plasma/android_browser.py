@@ -117,6 +117,12 @@ def run(work, package):
                 if not keyboard and name in ('site-debian', 'site-plasma', 'search-web'):
                     keyboard = check_keyboard(work)
                     print('ANDROID_IME_TEST', keyboard, flush=True)
+                    if not keyboard:
+                        # Keep evidence even when a later field passes.
+                        for shot in ('keyboard', 'keyboard-text', 'dismissed', 'no-keyboard'):
+                            path = work / (shot + '.png')
+                            if path.exists():
+                                path.rename(work / (name + '-' + shot + '.png'))
                 break
             if re.search('captcha|verify you are human|select all squares', body, re.I):
                 print('CHALLENGE', name, flush=True)

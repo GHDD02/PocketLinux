@@ -6,9 +6,15 @@ This development branch starts from [PocketLinux v0.4.0](https://github.com/GHDD
 
 ## KDE Plasma on Debian 13
 
-[Download the Plasma ARM64 APK](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc1/PocketLinux-Plasma-arm64.apk) · [Release and package list](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc1)
+[Download the Plasma ARM64 APK](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc2/PocketLinux-Plasma-arm64.apk) · [RC2 release notes](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc2)
 
 Use an ARM64 phone with Android 10 or later and 6 GB free in internal storage. Install **PocketLinux Plasma**, open it and tap **Установить Debian 13**. The first run downloads a 1.18 GB archive, verifies its size and SHA-256, extracts the system and opens Plasma. Downloads can resume after a connection loss. Later launches use the existing installation. This preview uses a test certificate and its own app ID `com.pocketlinux.app.plasma`. It can coexist with Xfce. Uninstalling it removes its Debian files.
+
+To upgrade from Plasma RC1, save your work and install the new APK over RC1. Android keeps the same private data directory. Both APKs pin the [same image and package list](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc1). Uninstalling first deletes your home directory.
+
+In the side menu, **Display** controls native resolution and the automatic keyboard. Both default to on. On a 2340×1080 display at 200%, KWin renders a 2340×1080 frame with a 1170×540 logical layout. The Android view copies changed pixels directly into its bitmap. On slower devices you can disable native resolution and restart Debian for a smaller framebuffer. Choose the display scale in the Android panel so that touch input and KWin use the same coordinates.
+
+Tapping an editable field in a Wayland application can open Android’s keyboard. Connecting an external keyboard suppresses automatic opening. For applications that do not report text focus, use **Keyboard** in the side menu. The [input method](desktop/plasma/defaults/input.py) receives focus through KWin and discards surrounding text. The app transmits committed text through a private socket.
 
 PocketLinux assembles the image from [Debian's signed repositories](desktop/plasma/sources.list). The [package list](desktop/plasma/packages) includes Plasma 6.3.6 from Trixie, KWin, Dolphin, Konsole, Kate, Firefox ESR, LibreOffice, Gwenview, Okular, Git, Python and build tools. Use `apt update` before installing more packages.
 
@@ -18,11 +24,27 @@ This edition uses software rendering and the phone's kernel. Xwayland is disable
 
 Build with `POCKETLINUX_APP_ID=com.pocketlinux.app.plasma ./scripts/build_apk.sh` after configuring the Android SDK, NDK and signing keystore. To recreate the wallpaper, run `inkscape artwork/solstice.svg --export-filename=desktop/plasma/defaults/solstice.png`.
 
-On a development branch, push with `[plasma-image]` to build an ARM64 image. Use `[plasma-check]` on a subsequent push to check the latest image for the branch. Adding `[plasma-release]` selects the public APK and checks its pinned image through the real Java downloader. Use `[plasma-test]` for the one-tap Android 16 emulator test. The emulator uses a disposable x86_64 Debian build with the same package list. The ARM64 job runs the Android runtime on Linux. Neither measures performance on a physical phone.
+On a development branch, push with `[plasma-image]` to build an ARM64 image. Use `[plasma-check]` on a subsequent push to check the latest image for the branch. Adding `[plasma-release]` selects the public APK and checks its pinned image through the real Java downloader. Use `[plasma-test]` for the one-tap Android 16 emulator test. Add `[plasma-upgrade]` to install RC1 first and upgrade with the image server stopped. Add `[plasma-fractional]` to `[plasma-check]` to exercise the ARM64 compositor at 175%. The emulator uses a disposable x86_64 Debian build with the same package list. The ARM64 job runs the Android runtime on Linux. Neither measures performance on a physical phone.
 
-The [Firefox check](tests/plasma/live_browser.py) opens the Debian and KDE websites, enters queries through real search forms and reads the content of matching results on at least two domains. A challenge page or an echoed search term does not count. The [Android test](tests/plasma/android_browser.py) types live URLs in Firefox. If the expected page does not appear, it opens the same URL in a new tab. It checks the page body below the address bar using OCR. See the [Android 16 screenshots](docs/plasma/android16) and the [20-start test run](https://github.com/GHDD02/PocketLinux/actions/runs/52651707622). Firefox automation is confined to the disposable test environment. The installed APK has no browser automation or local test page.
+### RC2 checks
 
-[ARM64 test screenshots](docs/plasma/arm64) show the [desktop](docs/plasma/arm64/desktop.png), [Dolphin](docs/plasma/arm64/files.png), [DuckDuckGo](docs/plasma/arm64/search-web.png), [Yahoo](docs/plasma/arm64/search-yahoo.png) and the [Python article opened from the search results](docs/plasma/arm64/article-pathlib.png). The striped address bar is Firefox's indicator that the test controls the browser.
+Dolphin's menu on Android 16 at the same UI scale. Both crops show 722×67 pixels at (53, 0) on a 2340×1080 display.
+
+[RC1 full frame](docs/plasma/android16/files.png)
+
+![RC1 menu](docs/plasma/rc2/menu-rc1.png)
+
+[RC2 full frame](docs/plasma/rc2/files.png)
+
+![RC2 menu](docs/plasma/rc2/menu-rc2.png)
+
+[Russian Gboard in Firefox](docs/plasma/rc2/keyboard.png) · [After dismissal](docs/plasma/rc2/dismissed.png) · [After Ctrl+L and Enter](docs/plasma/rc2/after-enter.png) · [Search results](docs/plasma/rc2/search.png) · [LibreOffice](docs/plasma/rc2/office.png) · [ARM64 text input at 175%](docs/plasma/rc2/typing-175.png) · [Android 16 upgrade and restarts](https://github.com/GHDD02/PocketLinux/actions/runs/52702074007) · [Signed ARM64 runtime at 200%](https://github.com/GHDD02/PocketLinux/actions/runs/52702232775)
+
+On the Android 16 AVD, Gboard took 4.9–5.3 seconds to appear. The first readback after an in-place upgrade returned «ривет». A second attempt and a clean install both returned «привет». The missing letter could be an OCR or input error. The test now retains failed screenshots.
+
+The [Firefox check](tests/plasma/live_browser.py) opens the Debian and KDE websites, enters queries through real search forms and reads the content of matching results on at least two domains. A challenge page or an echoed search term does not count. The [Android test](tests/plasma/android_browser.py) types live URLs in Firefox. If the expected page does not appear, it opens the same URL in a new tab. It checks the page body below the address bar using OCR. On the Russian Android 16 AVD, it taps the six Gboard keys for «привет», checks the word in the address bar, then verifies that the IME has closed. For RC1, see the [Android 16 screenshots](docs/plasma/android16) and the [20-start test run](https://github.com/GHDD02/PocketLinux/actions/runs/52651707622). Firefox automation is confined to the disposable test environment. The installed APK has no browser automation or local test page.
+
+[RC1 ARM64 test screenshots](docs/plasma/arm64) show the [desktop](docs/plasma/arm64/desktop.png), [Dolphin](docs/plasma/arm64/files.png), [DuckDuckGo](docs/plasma/arm64/search-web.png), [Yahoo](docs/plasma/arm64/search-yahoo.png) and the [Python article opened from the search results](docs/plasma/arm64/article-pathlib.png). The striped address bar is Firefox's indicator that the test controls the browser.
 
 ## Debian 13 Xfce on Android
 
