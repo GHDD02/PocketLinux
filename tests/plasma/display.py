@@ -27,8 +27,21 @@ for step in ('initial', 'patch', 'bitmap', 'automatic', 'again', 'resume'):
     adb('logcat', '-c')
     adb('shell', 'am', 'start', '-W', '-n', component, '--es', 'phase', step)
     path = work / ('display-' + step + '.png')
-    for attempt in range(7):
-        time.sleep(1)
+    # A cold AVD can take several seconds to allocate the first EGL surface.
+    # Require the *new* renderer event as well as exact pixels, so a retained
+    # snapshot from before a mode switch cannot satisfy the check.
+    start_time = time.monotonic()
+    event = {'initial': 'GLES_PRESENT ', 'automatic': 'GLES_SOFTWARE',
+             'again': 'GLES_PRESENT ', 'resume': 'GLES_PRESENT ',
+             'bitmap': 'SCREEN_TEST bitmap', 'patch': 'SCREEN_TEST patch'}[step]
+    screen = None
+    while time.monotonic() - start_time < 35:
+        time.sleep(.5)
+        logs = adb('logcat', '-d', '-s', 'PocketLinux:I').decode(errors='replace')
+        if 'GLES presentation failed' in logs:
+            raise AssertionError((step, logs[-1000:]))
+        if event not in logs:
+            continue
         path.write_bytes(adb('exec-out', 'screencap', '-p'))
         screen = Image.open(path).convert('RGB')
         if screen.size != expected.size:
@@ -37,7 +50,8 @@ for step in ('initial', 'patch', 'bitmap', 'automatic', 'again', 'resume'):
         if diff.getbbox() is None:
             break
     else:
-        raise AssertionError((step, screen.size, None if screen.size != expected.size else diff.getbbox()))
+        mismatch = diff.getbbox() if screen and screen.size == expected.size else None
+        raise AssertionError((step, mismatch, logs[-1000:]))
     if step == 'automatic':
         logs = adb('logcat', '-d').decode(errors='replace')
         assert 'GLES_SOFTWARE' in logs and 'GLES_PRESENT' not in logs, step
@@ -45,7 +59,7 @@ for step in ('initial', 'patch', 'bitmap', 'automatic', 'again', 'resume'):
     if step in ('initial', 'again', 'resume'):
         logs = adb('logcat', '-d').decode(errors='replace')
         assert 'GLES_PRESENT ' in logs and 'GLES presentation failed' not in logs, step
-    print('DISPLAY_SCREEN_PASS', step, screen.size, flush=True)
+    print('DISPLAY_SCREEN_PASS', step, screen.size, round(time.monotonic()-start_time,2), flush=True)
 
 # Compare actual SurfaceFlinger layers, including frames outside the HWUI overlay.
 for i, mode in enumerate(('again', 'bitmap', 'bitmap', 'again')):
