@@ -93,10 +93,6 @@ docker export plx-test-image | zstd -1 -T2 -o "$work/root.tar.zst"
 
 archive_sha="$(sha256sum "$work/root.tar.zst" | cut -d' ' -f1)"
 export PLX_TEST_SIZE="$(stat -c %s "$work/root.tar.zst")" PLX_TEST_SHA256="$archive_sha"
-if [[ "$profile" == plasma ]]; then
-    # Trace focus only in this throwaway emulator build, never typed text.
-    sed -i '/private void matchKeyboard() {/a\        android.util.Log.i("PLXField", "editor=" + editorActive + " keyboard=" + getResources().getConfiguration().keyboard + " hard=" + getResources().getConfiguration().hardKeyboardHidden + " window=" + hasWindowFocus() + " wanted=" + keyboardWanted + " ms=" + (SystemClock.uptimeMillis() - tapTime));' app/src/com/pocketlinux/app/PanelView.java
-fi
 scripts/build_apk.sh --emulator
 apk=build/emulator-apk/PocketLinux.apk
 if [[ "$profile" == plasma && -d build/plasma-rc1 ]]; then

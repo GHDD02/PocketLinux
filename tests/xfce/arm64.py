@@ -146,10 +146,6 @@ def run(build, root, runtime, output, profile=Path("xfce")):
             except subprocess.TimeoutExpired:
                 host.kill()
                 host.wait()
-            if (tmp / 'input-gtk.log').is_file():
-                messages = (tmp / 'input-gtk.log').read_text(errors='replace').splitlines()
-                for msg in [s for s in messages if 'OnFocusWindow' in s or 'OnBlurWindow' in s or 'OnCommitCompositionNative' in s or 'DispatchCompositionCommitEvent' in s][-25:]:
-                    print("IME_TEST", msg[:280])
             if (tmp / 'probe.log').is_file():
                 print((tmp / 'probe.log').read_text(errors='replace')[-5600:])
 

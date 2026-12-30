@@ -1,7 +1,6 @@
 package com.pocketlinux.app;
 
 import android.content.Context;
-import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -1328,10 +1327,20 @@ final class PanelView extends View {
         }
     }
 
+    // A built-in controller can advertise QWERTY even on a touch-only phone.
+    // Check connected typing devices only for an actual request to show the IME.
+    private boolean externalKeyboard() {
+        for (int id : InputDevice.getDeviceIds()) {
+            InputDevice device = InputDevice.getDevice(id);
+            if (device != null && device.isExternal() && device.isEnabled() && !device.isVirtual()
+                    && device.supportsSource(InputDevice.SOURCE_KEYBOARD)
+                    && device.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC) return true;
+        }
+        return false;
+    }
+
     /** The keyboard comes up when the user has touched a text field, and goes when it loses the caret. */
     private void matchKeyboard() {
-        Configuration c = getResources().getConfiguration();
-        if (c.keyboard == Configuration.KEYBOARD_QWERTY && c.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO) return;
         if (!editorActive && caret.isEmpty()) {
             caretAnchor.setEmpty();
             if (byItself && keyboardWanted) showKeyboard(false);
@@ -1346,7 +1355,7 @@ final class PanelView extends View {
                 invalidate();
             }
             tapTime = 0;
-            if (!keyboardWanted) {
+            if (!keyboardWanted && !externalKeyboard()) {
                 byItself = true;
                 showKeyboard(true);
             }

@@ -54,7 +54,6 @@ def check_keyboard(work):
     time.sleep(.8)
     (work / 'keyboard.png').write_bytes(adb('exec-out', 'screencap', '-p'))
     if not shown:
-        print(adb('shell', 'logcat', '-d', '-s', 'PLXField:I', 'ImeTracker:I').decode(errors='replace')[-2200:], flush=True)
         for line in status.decode(errors='replace').splitlines():
             if any(k in line for k in ('mInputShown=', 'mIsInputViewShown=', 'mShowRequested=', 'mWindowVisible=', 'mCurFocusedWindow=')):
                 print(line[:200])
