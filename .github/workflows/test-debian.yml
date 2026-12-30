@@ -90,6 +90,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Fetch RC1 to exercise an in-place upgrade
+        if: contains(github.event.head_commit.message, '[plasma-upgrade]')
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: 282d643c9e02d640374699dbfffce281033b2222
+          path: build/plasma-rc1
       - name: Prepare emulator and screenshot verification
         run: |
           sudo apt-get update -qq

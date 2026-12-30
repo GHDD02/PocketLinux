@@ -92,7 +92,13 @@ fi
 docker export plx-test-image | zstd -1 -T2 -o "$work/root.tar.zst"
 
 archive_sha="$(sha256sum "$work/root.tar.zst" | cut -d' ' -f1)"
-PLX_TEST_SIZE="$(stat -c %s "$work/root.tar.zst")" PLX_TEST_SHA256="$archive_sha" scripts/build_apk.sh --emulator
+export PLX_TEST_SIZE="$(stat -c %s "$work/root.tar.zst")" PLX_TEST_SHA256="$archive_sha"
+scripts/build_apk.sh --emulator
+apk=build/emulator-apk/PocketLinux.apk
+if [[ "$profile" == plasma && -d build/plasma-rc1 ]]; then
+    build/plasma-rc1/scripts/build_apk.sh --emulator
+    apk=build/plasma-rc1/build/emulator-apk/PocketLinux.apk
+fi
 timeout 120 adb wait-for-device
 timeout 150 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
 adb shell getprop ro.build.version.release
@@ -102,11 +108,12 @@ adb shell wm size 1080x2340
 adb shell wm density 448
 # A fresh AVD may dim the entire surface behind the immersive-mode tutorial.
 adb shell settings put secure immersive_mode_confirmations confirmed
-adb install -g build/emulator-apk/PocketLinux.apk
-if [[ "$profile" == plasma ]]; then
-  timeout 45 adb shell am instrument -w "$id/com.pocketlinux.app.FrameTest" | tee "$work/frame.log"
-  grep -q FRAME_COPY_PASS "$work/frame.log"
-fi
+adb install -g "$apk"
+test_frame_copy() {
+    timeout 45 adb shell am instrument -w "$id/com.pocketlinux.app.FrameTest" | tee "$work/frame.log"
+    grep -q FRAME_COPY_PASS "$work/frame.log"
+}
+if [[ "$profile" == plasma && ! -d build/plasma-rc1 ]]; then test_frame_copy; fi
 adb shell cmd locale set-app-locales "$id" --user 0 --locales ru-RU
 base="$(adb shell pm path "$id" | tr -d '\r' | sed -n 's/^package:\(.*\)\/base.apk$/\1/p')"
 [[ -n "$base" ]]
@@ -157,6 +164,9 @@ PY
   sleep 1
 done
 if [[ "$profile" != labwc ]]; then
+  if [[ "$profile" == plasma && -d build/plasma-rc1 ]]; then
+    source tests/plasma/upgrade.sh
+  fi
   source tests/xfce/emulator.sh
   exit 0
 fi

@@ -73,6 +73,16 @@ final class Session implements Link.Listener {
     private long frontWindow;
     private boolean shellThere;
     private int dpi = 96;
+    private boolean nativePixels;
+
+    boolean preferNativePixels() {
+        return Releases.PLASMA_ID.equals(app.getPackageName()) &&
+                app.getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("plasma_native_pixels", true);
+    }
+
+    boolean useNativePixels() {
+        return running() ? nativePixels : preferNativePixels();
+    }
     private String theme;                 // "dark" or "light"
     private String told;                  // what the shell knows of the edge and the theme
     private int edge;                     // see PanelActivity.edge()
@@ -104,8 +114,9 @@ final class Session implements Link.Listener {
         frontWindow = 0;
         shellThere = false;
         this.dpi = dpi;
+        nativePixels = preferNativePixels();
         SessionRun run = new SessionRun();
-        kernel.start(width, height, dpi, terminal, () -> main.postDelayed(run.guard(() -> {
+        kernel.start(width, height, dpi, terminal, nativePixels, () -> main.postDelayed(run.guard(() -> {
             // The process may exit before Link connects. Never apply this to its replacement.
             if (link != null && !link.ended()) onLost(run);
         }), 500));

@@ -641,6 +641,23 @@ public final class MainActivity extends PanelActivity {
         }
         root.addView(themes);
 
+        boolean plasma = Releases.PLASMA_ID.equals(getPackageName());
+        CheckBox nativeBox = new CheckBox(dlgCtx);
+        CheckBox keyboardBox = new CheckBox(dlgCtx);
+        if (plasma) {
+            nativeBox.setText(R.string.display_native);
+            nativeBox.setChecked(session.preferNativePixels());
+            root.addView(nativeBox, blp);
+            TextView detail = new TextView(dlgCtx);
+            detail.setText(R.string.display_native_about);
+            detail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            detail.setAlpha(0.75f);
+            root.addView(detail);
+            keyboardBox.setText(R.string.auto_keyboard);
+            keyboardBox.setChecked(getSharedPreferences("app", MODE_PRIVATE).getBoolean("auto_keyboard", true));
+            root.addView(keyboardBox, blp);
+        }
+
         CheckBox smoothBox = new CheckBox(dlgCtx);
         smoothBox.setText(R.string.display_smooth_zoom);
         smoothBox.setChecked(savedSmoothZoom());
@@ -669,7 +686,8 @@ public final class MainActivity extends PanelActivity {
         root.addView(clearBox, tlp);
 
         TextView gpu = new TextView(dlgCtx);
-        gpu.setText(Gpu.unfit() ? getString(R.string.display_no_gpu) : getString(R.string.display_gpu, Gpu.name()));
+        if (plasma) gpu.setText(R.string.display_plasma_cpu);
+        else gpu.setText(Gpu.unfit() ? getString(R.string.display_no_gpu) : getString(R.string.display_gpu, Gpu.name()));
         gpu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         root.addView(gpu, blp);
 
@@ -680,6 +698,11 @@ public final class MainActivity extends PanelActivity {
                 .setView(scroll)
                 .setPositiveButton(R.string.display_apply, (d, w) -> {
                     boolean smooth = smoothBox.isChecked();
+                    if (plasma) {
+                        getSharedPreferences("app", MODE_PRIVATE).edit()
+                                .putBoolean("plasma_native_pixels", nativeBox.isChecked())
+                                .putBoolean("auto_keyboard", keyboardBox.isChecked()).apply();
+                    }
                     int mode = modes[themes.getCheckedRadioButtonId() - 1];
                     getSharedPreferences("app", MODE_PRIVATE).edit()
                             .putInt(PREF_DISPLAY_SCALE, chosen[0])
@@ -695,7 +718,7 @@ public final class MainActivity extends PanelActivity {
                     if (panel != null) keepClear(panel.getRootWindowInsets());
                     onSize();  // the shape
                     boolean scaleChanged = configuredDpi() != session.dpi() || (chosen[0] > 0) != sessionUsedCustomScale();
-                    if (session.running() && scaleChanged) {
+                    if (session.running() && (scaleChanged || session.useNativePixels() != session.preferNativePixels())) {
                         new AlertDialog.Builder(this)
                                 .setMessage(R.string.display_restart_about)
                                 .setPositiveButton(R.string.drive_restart, (d2, w2) -> {

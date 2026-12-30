@@ -175,7 +175,7 @@ final class Kernel {
     /**
      * Starts a session with a display of the given size and DPI, ending one that runs.
      */
-    synchronized void start(int width, int height, int dpi, boolean terminal, Runnable ended) throws IOException {
+    synchronized void start(int width, int height, int dpi, boolean terminal, boolean nativePixels, Runnable ended) throws IOException {
         if (installing || !installed()) throw new IOException("Debian installation incomplete");
         stop();
         Gpu.decide(ctx);
@@ -201,7 +201,7 @@ final class Kernel {
             try {
                 if (Releases.PLASMA_ID.equals(ctx.getPackageName())) {
                     cmd.add("--plasma-scale");
-                    cmd.add(String.valueOf(DesktopGeometry.plasmaScale(width, height, dpi)));
+                    cmd.add(String.valueOf(nativePixels ? DesktopGeometry.plasmaScale(width, height, dpi) : 120));
                     DesktopProfile.installPlasma(root().toPath(), ctx.getAssets()::open);
                 } else if (Releases.XFCE_ID.equals(ctx.getPackageName())) {
                     DesktopProfile.installXfce(root().toPath(), ctx.getAssets()::open);

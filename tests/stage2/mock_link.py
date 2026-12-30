@@ -55,6 +55,7 @@ def main():
     saw_color2 = False
     saw_open = False
     sent_inputs = False
+    editors = []
 
     def map_fb(line):
         nonlocal fb_mm, fb_w, fb_h, fb_stride
@@ -93,6 +94,8 @@ def main():
             elif line == "h":
                 saw_shell = True
                 print("[mock_link] received shell-ready (h)")
+            elif line.startswith("j "):
+                editors.append(line)
             elif line.startswith("s open "):
                 print(f"[mock_link] received hand-over: {line}")
                 if line == "s open https://debian.org":
@@ -113,6 +116,8 @@ def main():
             cs = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             cs.connect(ctrl_path)
             cs.sendall(b"open https://debian.org\n")
+            # Burst, orderly blur, and a connection lost while focused.
+            cs.sendall(b"editor 1\neditor 0\neditor 1\n")
             cs.close()
             time.sleep(0.1)
             # Trigger resize 800x600
@@ -129,6 +134,7 @@ def main():
     assert saw_color1, "did not receive 0x112233 frame 1"
     assert saw_open, "did not receive control socket hand-over 's open https://debian.org'"
     assert saw_color2, "did not receive resized 800x600 0x445566 frame 2"
+    assert editors == ['j 1', 'j 0', 'j 1', 'j 0'], editors
     print("MOCK_LINK_PASS")
 
 if __name__ == "__main__":

@@ -311,7 +311,7 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     /** desktop pixels for the panel. */
     protected int[] desktopSize() {
-        if (Releases.PLASMA_ID.equals(getPackageName()))
+        if (session.useNativePixels())
             return DesktopGeometry.pixels(panel.getWidth(), panel.getHeight());
         return DesktopGeometry.size(panel.getWidth(), panel.getHeight(), desktopDpi());
     }

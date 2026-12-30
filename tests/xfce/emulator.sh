@@ -15,6 +15,13 @@ echo "${profile^^}"_AUTOSTART_PASS
 if [[ "$profile" == plasma ]]; then
     guest grep "first.Wayland.frame.2340x1080" files/pocketlinux.log
     guest grep "input.method.bound" files/pocketlinux.log
+    adb shell input tap 1400 400
+    sleep 1
+    if adb shell dumpsys input_method | grep -E 'mInputShown=true|mIsInputViewShown=true'; then
+        echo 'Unexpected keyboard on the desktop'
+        exit 1
+    fi
+    echo PLASMA_NO_KEYBOARD_ON_DESKTOP_PASS
 fi
 for app in files term web firefox office; do
     if [[ "$app" == web && "$profile" == plasma ]]; then continue; fi

@@ -67,7 +67,7 @@ final class PanelView extends View {
     /** Input is measured in the logical coordinates of the shared frame. */
     void attach(Link l) {
         if (link != l) {
-            editorActive = false;
+            editorActive = l != null && l.editorActive();
             tapTime = 0;
             removeCallbacks(matchKeyboard);
         }
@@ -1336,7 +1336,8 @@ final class PanelView extends View {
             caretAnchor.setEmpty();
             if (byItself && keyboardWanted) showKeyboard(false);
             byItself = false;
-        } else if (tapTime != 0 && SystemClock.uptimeMillis() - tapTime < 1300 && hasWindowFocus()
+        } else if (getContext().getSharedPreferences("app", Context.MODE_PRIVATE).getBoolean("auto_keyboard", true)
+                && tapTime != 0 && SystemClock.uptimeMillis() - tapTime < 1300 && hasWindowFocus()
                 && (editorActive || caretWindow.contains((int) toDesktopX(tapX), (int) toDesktopY(tapY)))) {
             if (editorActive) {
                 int x = (int) toDesktopX(tapX), y = (int) toDesktopY(tapY);

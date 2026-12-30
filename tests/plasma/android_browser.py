@@ -41,11 +41,12 @@ PAGES = [
 def check_keyboard(work):
     # Tap Firefox's location bar. A hardware key event cannot prove that
     # Android actually opened the IME, so also check the input manager.
-    adb('shell', 'input', 'tap', '930', '248')
     start = time.monotonic()
+    adb('shell', 'input', 'tap', '930', '248')
     shown = False
     while time.monotonic() - start < 6:
-        if b'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
+        status = adb('shell', 'dumpsys', 'input_method')
+        if b'mInputShown=true' in status or b'mIsInputViewShown=true' in status:
             shown = True
             print('ANDROID_IME_SHOWN_MS', round((time.monotonic()-start)*1000), flush=True)
             break
@@ -53,6 +54,10 @@ def check_keyboard(work):
     time.sleep(.8)
     (work / 'keyboard.png').write_bytes(adb('exec-out', 'screencap', '-p'))
     if shown:
+        adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_A')
+        adb('shell', 'input', 'text', 'pocketlinux')
+        time.sleep(1)
+        (work / 'keyboard-text.png').write_bytes(adb('exec-out', 'screencap', '-p'))
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         time.sleep(1)
     adb('shell', 'input', 'keyevent', 'KEYCODE_ESCAPE')

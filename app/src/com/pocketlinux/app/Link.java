@@ -101,6 +101,9 @@ final class Link {
     private final ExecutorService out = Executors.newSingleThreadExecutor();
     private volatile boolean open = true;
     private volatile boolean ended;
+    private volatile boolean editor;
+
+    boolean editorActive() { return editor; }
     private volatile LocalSocket socket;
     private final Object connected = new Object();
 
@@ -258,7 +261,8 @@ final class Link {
                 break;
             }
             case 'j':
-                listener.onEditor(line.equals("j 1"));
+                editor = line.equals("j 1");
+                listener.onEditor(editor);
                 break;
             case 'i': {
                 int[] v = numbers(line);

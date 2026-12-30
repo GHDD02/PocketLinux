@@ -33,6 +33,10 @@
     <string name="display_presets">Готовые варианты</string>
     <string name="display_scale_auto_value">Масштаб: авто (%1$d%% · %2$d DPI)</string>
     <string name="display_scale_custom_value">Масштаб: %1$d%% (%2$d DPI)</string>
+    <string name="display_native">Рисовать KDE в разрешении экрана</string>
+    <string name="display_native_about">Текст и значки будут чётче. Если телефон нагревается или работает медленно, отключите этот режим и перезапустите Debian.</string>
+    <string name="auto_keyboard">Открывать клавиатуру при касании поля ввода</string>
+    <string name="display_plasma_cpu">KDE использует программную отрисовку KWin.</string>
     <string name="display_smooth_zoom">Сглаживание при увеличении</string>
     <string name="display_smooth_zoom_about">В масштабе 1:1 изображение всегда чёткое. Выключите, чтобы и при увеличении пиксели оставались резкими, без сглаживания.</string>
     <string name="display_turn">Поворачивать рабочий стол вместе с телефоном</string>

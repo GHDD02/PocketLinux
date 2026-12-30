@@ -11,3 +11,4 @@ for src in "$ROOT"/tests/app/*Test.java; do
 done
 
 "$ROOT/tests/desktop/test_browser.sh"
+python3 -B "$ROOT/tests/plasma/test_input.py"
