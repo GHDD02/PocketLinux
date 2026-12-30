@@ -1,5 +1,5 @@
 # The test AVD is CPU-only. Bypass the software-driver guard for this one
-# disposable Mesa application, after verifying the guard in playback.sh.
+# disposable Mesa application, after verifying the guard in fallback.sh.
 grep 'DEBIAN_DRAW_PASS' "$work/driver.txt"
 guest test -S files/rootfs/run/pocket/virgl.sock
 for driver in llvmpipe virpipe; do
