@@ -38,6 +38,7 @@ public:
 
     void accept_client();
     void handle_client_io();
+    int create_input_channel();
     void accept_control_client();
     void handle_control_io(int fd);
 
@@ -69,6 +70,8 @@ private:
     int client_fd_ = -1;
     int ctrl_listen_fd_ = -1;
     int editor_fd_ = -1;
+    int input_fd_ = -1;
+    uint32_t input_generation_ = 0;
     std::string ctrl_path_;
     std::vector<int> ctrl_clients_;
     std::string recv_buf_;

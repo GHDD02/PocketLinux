@@ -148,7 +148,7 @@ pid_t spawn_guest(const std::string& runtime,
                   const plx_disp::XwaylandAuth& x11,
                   bool gpu_enabled,
                   const std::string& desktop_language,
-                  const std::vector<std::string>& guest_cmd) {
+                  const std::vector<std::string>& guest_cmd, int input_fd = -1) {
     pid_t pid = fork();
     if (pid < 0) {
         perror("[host] fork guest");
@@ -182,6 +182,9 @@ pid_t spawn_guest(const std::string& runtime,
         setenv("WLR_RENDERER", "pixman", 1);
         setenv("WLR_NO_HARDWARE_CURSORS", "1", 1);
         x11.set_guest_environment();
+        if (input_fd >= 0 && fcntl(input_fd, F_SETFD, 0) == 0) {
+            setenv("POCKETLINUX_INPUT_FD", std::to_string(input_fd).c_str(), 1);
+        }
         setenv("POCKETLINUX_SCALE", std::to_string(scale).c_str(), 1);
         width = static_cast<int>(width / scale + 0.5);
         height = static_cast<int>(height / scale + 0.5);
@@ -255,6 +258,7 @@ int main(int argc, char** argv) {
     std::string dns;
     std::string desktop_language;
     std::string log_path;
+    bool plasma = false;
     double scale = 1.0;
     int width = 1280, height = 720, dpi = 160;
     std::vector<std::string> guest_cmd;
@@ -276,6 +280,7 @@ int main(int argc, char** argv) {
             int units = atoi(argv[++i]);
             if (units < 120 || units > 420) return 2;
             scale = units / 120.0;
+            plasma = true;
         }
         else if (a == "--dpi" && i + 1 < argc) dpi = atoi(argv[++i]);
         else if (a == "--size" && i + 1 < argc) {
@@ -418,7 +423,9 @@ int main(int argc, char** argv) {
         spawn_vulkan_daemon(vulkan_bin, vk_sock_path, gpu_enabled, vk_pid);
     }
 
-    pid_t guest_pid = spawn_guest(runtime, root, phone, log_path, dpi, width, height, scale, shm_table_fd, x11, gpu_enabled, desktop_language, guest_cmd);
+    int input_fd = plasma && !terminal ? link.create_input_channel() : -1;
+    pid_t guest_pid = spawn_guest(runtime, root, phone, log_path, dpi, width, height, scale, shm_table_fd, x11, gpu_enabled, desktop_language, guest_cmd, input_fd);
+    if (input_fd >= 0) close(input_fd);
     if (guest_pid < 0) {
         if (vk_pid > 0) {
             kill(vk_pid, SIGTERM);

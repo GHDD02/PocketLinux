@@ -85,7 +85,7 @@ def run(work, package):
             if re.search(expected, body, re.I) and (name != 'search-sqlite' or 'sqlite' in body.lower()):
                 print('FIREFOX_SCREEN_PASS', name, body[:450], flush=True)
                 passed.append(name)
-                if name == 'site-debian':
+                if not keyboard and name in ('site-debian', 'site-plasma', 'search-web'):
                     keyboard = check_keyboard(work)
                     print('ANDROID_IME_TEST', keyboard, flush=True)
                 break
@@ -96,7 +96,7 @@ def run(work, package):
             if elapsed >= 45:
                 print('UNCONFIRMED', name, body[:300], flush=True)
                 break
-            if elapsed >= 20 and previous and not opened_tab:
+            if elapsed >= 20 and not opened_tab:
                 # A desktop using another keyboard layout may not receive
                 # punctuation correctly. Ask the same Firefox to open a tab.
                 adb('shell', 'run-as', package, 'touch', 'files/rootfs/tmp/open-' + name)

@@ -131,6 +131,7 @@ void LinkServer::stop() {
     close_client();
     for (int fd : ctrl_clients_) close(fd);
     ctrl_clients_.clear();
+    input_fd_ = -1;
     editor_fd_ = -1;
     ctrl_bufs_.clear();
     if (ctrl_listen_fd_ >= 0) {
@@ -217,6 +218,22 @@ void LinkServer::accept_client() {
     }
 }
 
+// Android commits go only to this inherited channel, never to a program
+// that happened to connect to the guest's shared control socket.
+int LinkServer::create_input_channel() {
+    int pair[2];
+    if (socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, pair) < 0) return -1;
+    if (fcntl(pair[0], F_SETFL, O_NONBLOCK) < 0) {
+        close(pair[0]);
+        close(pair[1]);
+        return -1;
+    }
+    input_fd_ = pair[0];
+    ctrl_clients_.push_back(input_fd_);
+    ctrl_bufs_.push_back({input_fd_, ""});
+    return pair[1];
+}
+
 void LinkServer::accept_control_client() {
     if (ctrl_listen_fd_ < 0) return;
     int fd = accept4(ctrl_listen_fd_, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
@@ -243,6 +260,7 @@ void LinkServer::handle_control_io(int fd) {
             }
         } else if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
             close(fd);
+            if (input_fd_ == fd) input_fd_ = -1;
             if (editor_fd_ == fd) {
                 editor_fd_ = -1;
                 send_line("j 0\n");
@@ -258,8 +276,10 @@ void LinkServer::handle_control_io(int fd) {
 
 void LinkServer::process_control_line(int fd, const std::string& line) {
     // j carries only text-input focus. Drop stale focus if the helper exits.
-    if (line == "editor 1" || line == "editor 0") {
-        editor_fd_ = line.back() == '1' ? fd : -1;
+    if (line.rfind("editor ", 0) == 0) {
+        if (input_fd_ >= 0 && fd != input_fd_) return;
+        input_generation_ = static_cast<uint32_t>(strtoul(line.c_str() + 7, nullptr, 10));
+        editor_fd_ = input_generation_ ? fd : -1;
         send_line(editor_fd_ >= 0 ? "j 1\n" : "j 0\n");
         return;
     }
@@ -345,9 +365,15 @@ void LinkServer::process_line(const std::string& line) {
             break;
         }
         case 't': {
-            if (line.size() > 2 && cb_.on_text) {
-                cb_.on_text(line.substr(2));
+            if (line.size() <= 2) break;
+            if (input_fd_ >= 0 && editor_fd_ == input_fd_) {
+                // One datagram per commit. The input method drops commits
+                // for a previous field even if the compositor reused its ID.
+                std::string packet(reinterpret_cast<const char*>(&input_generation_), sizeof(input_generation_));
+                packet.append(line, 2);
+                if (send(input_fd_, packet.data(), packet.size(), MSG_NOSIGNAL) >= 0) break;
             }
+            if (cb_.on_text) cb_.on_text(line.substr(2));
             break;
         }
         case 'p': {

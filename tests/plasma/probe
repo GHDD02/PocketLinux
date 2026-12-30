@@ -31,6 +31,7 @@ else
         for request in /tmp/open-*; do
             [ -f "$request" ] || continue
             case "${request##*/}" in
+                open-site-debian) url='https://www.debian.org/' ;;
                 open-site-plasma) url='https://kde.org/plasma-desktop/' ;;
                 open-search-web) url='https://duckduckgo.com/?q=debian+13+trixie' ;;
                 open-search-man) url='https://manpages.debian.org/jump?q=apt-get' ;;
