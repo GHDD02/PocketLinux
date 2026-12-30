@@ -67,7 +67,7 @@ if [[ "${PLX_DISPLAY_ONLY:-false}" == true ]]; then
   adb shell wm density 448
   adb shell settings put secure immersive_mode_confirmations confirmed
   adb install -g build/emulator-apk/PocketLinux.apk
-  timeout 60 adb shell am instrument -w "$id/com.pocketlinux.app.FrameTest" | tee "$work/frame.log"
+  timeout 90 adb shell am instrument -w -e otherSizes true "$id/com.pocketlinux.app.FrameTest" | tee "$work/frame.log"
   grep -q GLES_PIXELS_PASS "$work/frame.log"
   /usr/bin/python3 -Bu tests/plasma/display.py "$work"
   exit 0

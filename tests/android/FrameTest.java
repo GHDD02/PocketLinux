@@ -13,8 +13,11 @@ import java.util.Arrays;
 /** Disposable AVD only. Compare equal 2340x1080 updates on the same display. */
 public final class FrameTest extends Instrumentation {
     private static final int W = 2340, H = 1080;
+    private String renderer;
+    private boolean otherSizes;
     @Override public void onCreate(Bundle args) {
         super.onCreate(args);
+        otherSizes = args != null && "true".equals(args.getString("otherSizes"));
         start();
     }
 
@@ -22,19 +25,19 @@ public final class FrameTest extends Instrumentation {
         if (!ok) throw new AssertionError("frame mismatch");
     }
 
-    private String testDisplay() {
-        int pitch = W + 13;
-        IntBuffer src = ByteBuffer.allocateDirect(pitch * H * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
-        ByteBuffer out = ByteBuffer.allocateDirect(W * H * 4).order(ByteOrder.nativeOrder());
-        int[] patches = {0, 0, 1, 1, 59, 62, 33, 5, W - 3, H - 11, 3, 11};
-        for (int y = 0; y < H; ++y) {
-            for (int x = 0; x < W; ++x) {
+    private String testDisplay(int width, int height) {
+        int pitch = width + 13;
+        IntBuffer src = ByteBuffer.allocateDirect(pitch * height * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
+        ByteBuffer out = ByteBuffer.allocateDirect(width * height * 4).order(ByteOrder.nativeOrder());
+        int[] patches = {0, 0, 1, 1, 59, 62, 33, 5, width - 3, height - 11, 3, 11};
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
                 int rgb = ((x & 1) << 23) | (((x ^ y) & 1) << 15) | (x * 7 + y * 3) & 255;
                 src.put(y * pitch + x, rgb);
             }
         }
         try (ScreenGl screen = new ScreenGl()) {
-            screen.open(null, W, H);
+            screen.open(null, width, height);
             for (int pass = 0; pass <= 1; ++pass) {
                 if (pass == 1) {
                     for (int i = 0; i < patches.length; i += 4) {
@@ -43,20 +46,21 @@ public final class FrameTest extends Instrumentation {
                                 src.put(y * pitch + x, 0xaafec952);
                     }
                 }
-                screen.upload(src.asReadOnlyBuffer(), pitch, W, H, patches, patches.length);
-                screen.draw(H, 0, 0, W, H, true);
-                glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, out);
+                screen.upload(src.asReadOnlyBuffer(), pitch, width, height, patches, patches.length);
+                screen.draw(height, 0, 0, width, height, true);
+                glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, out);
                 require(glGetError() == GL_NO_ERROR);
-                for (int y = 0; y < H; ++y) {
-                    for (int x = 0; x < W; ++x) {
-                        int actual = out.getInt(((H - 1 - y) * W + x) * 4);
+                for (int y = 0; y < height; ++y) {
+                    for (int x = 0; x < width; ++x) {
+                        int actual = out.getInt(((height - 1 - y) * width + x) * 4);
                         int rgb = src.get(y * pitch + x);
                         int expected = 0xff000000 | (rgb & 255) << 16 | (rgb & 0xff00) | ((rgb >>> 16) & 255);
-                        if (actual != expected) throw new AssertionError("GL pixel mismatch " + x + "," + y);
+                        if (actual != expected) throw new AssertionError("GL pixel mismatch " + width + "x" + height + " at " + x + "," + y);
                     }
                 }
             }
-            return " GLES_PIXELS_PASS " + screen.renderer;
+            renderer = screen.renderer;
+            return " " + width + "x" + height;
         }
     }
 
@@ -93,7 +97,11 @@ public final class FrameTest extends Instrumentation {
             for (int i = 0; i < tmp.length; i++) require(tmp[i] == (0xff000000 | buf.get(i)));
             Arrays.sort(old);
             Arrays.sort(direct);
-            result.putString("result", "FRAME_COPY_PASS median_us java=" + old[10]/1000 + " direct=" + direct[10]/1000 + testDisplay());
+            // Also cover an odd-size window, portrait and a higher-density phone.
+            String sizes = testDisplay(W, H);
+            if (otherSizes)
+                sizes += testDisplay(1281, 719) + testDisplay(1080, 2400) + testDisplay(3200, 1440);
+            result.putString("result", "FRAME_COPY_PASS median_us java=" + old[10]/1000 + " direct=" + direct[10]/1000 + " GLES_PIXELS_PASS" + sizes + " " + renderer);
             finish(Activity.RESULT_OK, result);
         } catch (Throwable failure) {
             result.putString("error", failure.toString());

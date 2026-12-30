@@ -73,6 +73,15 @@ public final class ScreenActivity extends Activity implements Link.Listener {
 
     @Override public void onFrame(Bitmap frame) { panel.show(frame); }
 
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        // After HOME the system gesture indicator can be restored after
+        // onNewIntent. Test the entire desktop, including the bottom row.
+        if (focused && panel != null) panel.post(() -> {
+            if (hasWindowFocus()) Older.hideBars(getWindow());
+        });
+    }
+
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         Older.hideBars(getWindow());
