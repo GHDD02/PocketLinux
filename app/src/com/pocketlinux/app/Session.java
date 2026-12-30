@@ -476,9 +476,15 @@ final class Session implements Link.Listener {
             Context from = front != null ? front : app;
             try {
                 if (verb.equals("video")) {
-                    if (front != null && front.hasWindowFocus() && Releases.PLASMA_ID.equals(app.getPackageName()))
-                        front.startActivity(new Intent(front, VideoActivity.class)
-                                .setData(LinuxFiles.video(app, what, kernel.hasPhoneStorage())));
+                    // On first install Android may focus the setup screen before
+                    // the desktop panel exists. The activity keeps that focus
+                    // when setup replaces its content, without another callback.
+                    if (desktop == null || !desktop.hasWindowFocus() || !Releases.PLASMA_ID.equals(app.getPackageName())) {
+                        Log.i(Kernel.TAG, "Video request ignored outside the focused Plasma desktop");
+                        return;
+                    }
+                    desktop.startActivity(new Intent(desktop, VideoActivity.class)
+                            .setData(LinuxFiles.video(app, what, kernel.hasPhoneStorage())));
                     return;
                 }
                 Intent i = LinuxFiles.intent(from, verb, what);
@@ -488,6 +494,7 @@ final class Session implements Link.Listener {
                 if (from == app) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 from.startActivity(i);
             } catch (IOException | ActivityNotFoundException e) {
+                if (verb.equals("video")) Log.w(Kernel.TAG, "Video open failed: " + e.getClass().getSimpleName());
                 Toast.makeText(app, e.getMessage(), Toast.LENGTH_LONG).show();
             }
         });
