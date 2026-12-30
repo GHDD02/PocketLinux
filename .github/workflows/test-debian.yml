@@ -241,12 +241,12 @@ jobs:
         run: |
           base=https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc1
           mkdir -p build/plasma build/installer
-          apk="https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc3/PocketLinux-Plasma-arm64.apk"
+          apk="https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc4/PocketLinux-Plasma-arm64.apk"
           curl -fsSL --retry 3 "$apk" -o build/plasma/PocketLinux-Plasma-arm64.apk
           for file in manifest.json packages.tsv; do
             curl -fsSL --retry 3 "$base/$file" -o "build/plasma/$file"
           done
-          echo 'de2237bf7751373d7fe6da5b674f96b69e37c9309bd512b67b04c4df98d4772f  build/plasma/PocketLinux-Plasma-arm64.apk' | sha256sum -c
+          echo 'ee8c3f869da95f447297537a5109d75fa9b488be507ddc43f34205e4e49e9b63  build/plasma/PocketLinux-Plasma-arm64.apk' | sha256sum -c
           javac --release 17 -sourcepath app/src -d build/installer tests/xfce/FetchRelease.java
           java -cp build/installer com.pocketlinux.app.FetchRelease build/plasma "$base" plasma
       - name: Run stock KDE Plasma and its applications through the Android runtime
