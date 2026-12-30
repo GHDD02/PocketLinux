@@ -56,6 +56,23 @@ export POCKETLINUX_KEYSTORE="$work/test.keystore"
 keytool -genkeypair -keystore "$POCKETLINUX_KEYSTORE" -alias emitter -keyalg RSA \
   -storepass android -keypass android -validity 10 -dname "CN=Emulator Test"
 
+if [[ "${PLX_DISPLAY_ONLY:-false}" == true ]]; then
+  [[ "$profile" == plasma ]]
+  id=com.pocketlinux.app.plasma
+  PLX_TEST_SIZE=1 PLX_TEST_SHA256="$(printf x | sha256sum | cut -d' ' -f1)" scripts/build_apk.sh --emulator
+  timeout 120 adb wait-for-device
+  timeout 150 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+  adb shell input keyevent 82
+  adb shell wm size 1080x2340
+  adb shell wm density 448
+  adb shell settings put secure immersive_mode_confirmations confirmed
+  adb install -g build/emulator-apk/PocketLinux.apk
+  timeout 60 adb shell am instrument -w "$id/com.pocketlinux.app.FrameTest" | tee "$work/frame.log"
+  grep -q GLES_PIXELS_PASS "$work/frame.log"
+  /usr/bin/python3 -Bu tests/plasma/display.py "$work"
+  exit 0
+fi
+
 if [[ "$profile" != labwc ]]; then
   id="com.pocketlinux.app.$profile"
   docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive -e PROFILE="$profile" \

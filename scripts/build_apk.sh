@@ -76,6 +76,10 @@ EXTRA_TESTS=()
 if [[ "$ABI" == x86_64 && "$profile" == plasma ]]; then
   sed -i '/<\/manifest>/i\    <instrumentation android:name="com.pocketlinux.app.FrameTest" android:targetPackage="com.pocketlinux.app.plasma" />' "$OUT/AndroidManifest.xml"
   EXTRA_TESTS+=("$ROOT/tests/android/FrameTest.java")
+  if [[ "${PLX_DISPLAY_ONLY:-false}" == true ]]; then
+    sed -i '/<\/application>/i\        <activity android:name="com.pocketlinux.app.ScreenActivity" android:screenOrientation="landscape" android:launchMode="singleTask" android:exported="true" />' "$OUT/AndroidManifest.xml"
+    EXTRA_TESTS+=("$ROOT/tests/android/ScreenActivity.java")
+  fi
 fi
 if [[ "$ABI" == x86_64 && "$ID" == com.pocketlinux.app.test ]]; then
   sed -i '/<\/manifest>/i\    <instrumentation android:name="com.pocketlinux.app.RestartTest" android:targetPackage="com.pocketlinux.app.test" />' "$OUT/AndroidManifest.xml"
