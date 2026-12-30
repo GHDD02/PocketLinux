@@ -442,6 +442,8 @@ int main(int argc, char** argv) {
 
     int exit_code = 0;
     bool running = true;
+    std::vector<struct pollfd> pfds;
+    std::vector<int> wl_fds;
     while (running) {
         int timeout = wl.tick_frames();
         if (sound_hdr && sound_hdr->wanted.load(std::memory_order_acquire) &&
@@ -449,14 +451,14 @@ int main(int argc, char** argv) {
             spawn_sound_daemon(sound_bin, sound_fd, sound_hdr, sound_pid);
         }
 
-        std::vector<struct pollfd> pfds;
+        pfds.clear();
         pfds.push_back({sfd, POLLIN, 0});
         pfds.push_back({link.listen_fd(), POLLIN, 0});
         if (link.client_fd() >= 0) pfds.push_back({link.client_fd(), POLLIN, 0});
         if (link.control_listen_fd() >= 0) pfds.push_back({link.control_listen_fd(), POLLIN, 0});
         for (int cfd : link.control_clients()) pfds.push_back({cfd, POLLIN, 0});
 
-        std::vector<int> wl_fds;
+        wl_fds.clear();
         wl.fill_poll_fds(wl_fds);
         for (int wfd : wl_fds) pfds.push_back({wfd, POLLIN, 0});
 

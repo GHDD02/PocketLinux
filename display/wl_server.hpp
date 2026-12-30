@@ -34,7 +34,7 @@ public:
     void on_focus();
     void on_android_clipboard(const std::string& text);
 
-    // Fires pending frame callbacks when >= 16 ms elapsed; returns poll timeout in ms (-1 if idle).
+    // Pace pending frame callbacks. Return the next poll timeout in ms (-1 if idle).
     int tick_frames();
 
 private:
@@ -187,6 +187,7 @@ private:
     int pointer_y_ = 0;
     uint32_t last_frame_ms_ = 0;
     bool first_frame_presented_ = false;
+    bool hidden_ = false;
     bool idle_inhibited_ = false;
     std::string android_clip_;
     std::vector<Client*> clients_;

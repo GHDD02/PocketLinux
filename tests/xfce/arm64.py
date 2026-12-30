@@ -124,12 +124,15 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                 damage.clear()
                 pump(5)
                 print('PLX_BACKGROUND', 'regions', len(damage), 'megapixels', sum(damage) // 1000000, flush=True)
+                assert not damage, 'Hidden session still copied pixels to Android'
                 (tmp / 'animate').unlink()
                 (tmp / 'finish').touch()
                 pump(1)
                 assert int((tmp / 'finished').read_text()) > 60
+                damage.clear()
                 link.sendall(f'z {width} {height}\n'.encode())
                 pump(2)
+                assert width * height in damage, 'No snapshot after restoring the desktop'
                 capture('restored')
                 print('PLX_RESTORE', damage.count(width * height), flush=True)
             for app in ('files', 'term', 'web', 'firefox', 'office'):

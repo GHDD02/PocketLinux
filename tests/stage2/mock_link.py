@@ -4,6 +4,7 @@ import array
 import mmap
 import os
 import socket
+import select
 import struct
 import sys
 import time
@@ -108,7 +109,21 @@ def main():
             # Send pointer, click, wheel, US+RU text ("AП"), clipboard, control socket open, and resize!
             s.sendall(b"m 100 150 1\n")
             s.sendall(b"m 100 150 0\n")
-            s.sendall(b"w 120\n")
+            # Keep the guest alive and hide Android before the wheel event.
+            # The client paints once, then becomes static. Restoration must
+            # deliver those pixels without waiting for another Wayland commit.
+            s.sendall(b"z 0 0\nw 120\n")
+            while read_px(639, 479) != 0x8899AA and time.time() < deadline:
+                time.sleep(.005)
+            assert read_px(639, 479) == 0x8899AA, 'Guest stopped while hidden'
+            while select.select([s], [], [], .08)[0]:
+                hidden = recv_lines_and_fds(s, buf, fds)
+                assert hidden is not None and not any(l.startswith('d ') for l in hidden), hidden
+            s.sendall(b"z 640 480\n")
+            restored = recv_lines_and_fds(s, buf, fds)
+            assert restored and 'd 0 0 640 480' in restored, restored
+            assert read_px(10, 10) == 0x8899AA
+            print("BACKGROUND_SNAPSHOT_PASS")
             s.sendall("p clip_hello\\nworld\n".encode("utf-8"))
             s.sendall("t AП\n".encode("utf-8"))
             time.sleep(0.15)

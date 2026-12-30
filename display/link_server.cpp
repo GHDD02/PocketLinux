@@ -209,10 +209,9 @@ void LinkServer::accept_client() {
     fprintf(stderr, "[host] Android Link client connected\n");
     send_fb_header();
     if (editor_fd_ >= 0) send_line("j 1\n");
-    if (fb_w_ > 0 && fb_h_ > 0) {
-        send_damage(0, 0, fb_w_, fb_h_);
-    }
+    // Only a reconnect needs a snapshot. A new framebuffer is empty.
     if (shell_ready_) {
+        send_damage(0, 0, fb_w_, fb_h_);
         shell_sent_ = true;
         send_line("h\n");
     }
@@ -330,7 +329,8 @@ void LinkServer::process_line(const std::string& line) {
     switch (cmd) {
         case 'z': {
             int w = 0, h = 0;
-            if (sscanf(line.c_str() + 1, "%d %d", &w, &h) == 2 && w > 0 && h > 0) {
+            if (sscanf(line.c_str() + 1, "%d %d", &w, &h) == 2 &&
+                ((w > 0 && h > 0) || (w == 0 && h == 0))) {
                 if (cb_.on_resize) cb_.on_resize(w, h);
             }
             break;

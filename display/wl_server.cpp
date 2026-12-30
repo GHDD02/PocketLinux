@@ -218,25 +218,29 @@ bool WlServer::handle_fd(int fd) {
         }
         if (c->fd == fd) {
             uint8_t buf[16384];
-            for (;;) {
+            // Yield to input, signals and frame callbacks under continuous load.
+            for (int batch = 0; batch < 4 && !c->dead; ++batch) {
                 ssize_t n = recv_with_fds(fd, buf, sizeof(buf), c->in_fds);
                 if (n > 0) {
                     c->in_buf.insert(c->in_buf.end(), buf, buf + n);
-                    while (c->in_buf.size() >= 8) {
+                    size_t consumed = 0;
+                    while (c->in_buf.size() - consumed >= 8) {
+                        const auto* message = c->in_buf.data() + consumed;
                         uint32_t obj_id = 0;
                         uint16_t opcode = 0, msg_size = 0;
-                        memcpy(&obj_id, c->in_buf.data(), 4);
-                        memcpy(&opcode, c->in_buf.data() + 4, 2);
-                        memcpy(&msg_size, c->in_buf.data() + 6, 2);
+                        memcpy(&obj_id, message, 4);
+                        memcpy(&opcode, message + 4, 2);
+                        memcpy(&msg_size, message + 6, 2);
                         if (msg_size < 8) {
                             c->dead = true;
                             break;
                         }
-                        if (c->in_buf.size() < msg_size) break;
-                        dispatch_request(*c, obj_id, opcode, c->in_buf.data() + 8, msg_size - 8);
-                        c->in_buf.erase(c->in_buf.begin(), c->in_buf.begin() + msg_size);
+                        if (c->in_buf.size() - consumed < msg_size) break;
+                        dispatch_request(*c, obj_id, opcode, message + 8, msg_size - 8);
+                        consumed += msg_size;
                         if (c->dead) break;
                     }
+                    c->in_buf.erase(c->in_buf.begin(), c->in_buf.begin() + consumed);
                 } else if (n == 0) {
                     c->dead = true;
                     break;
@@ -483,7 +487,7 @@ void WlServer::blit_surface(Client& c, uint32_t surface_id, Surface& surf) {
                    src_base + static_cast<size_t>(y) * buf.stride + static_cast<size_t>(x0) * 4,
                    row_bytes);
         }
-        link_.send_damage(x0, y0, x1 - x0, y1 - y0);
+        if (!hidden_) link_.send_damage(x0, y0, x1 - x0, y1 - y0);
     }
 
     // Release buffer immediately after copy into memfd so client can reuse it right away.
@@ -1012,15 +1016,25 @@ void WlServer::dispatch_request(Client& c, uint32_t obj_id, uint16_t opcode, con
 }
 
 void WlServer::on_resize(int w, int h) {
+    // Android sends z 0 0 from onStop. Keep the Wayland output alive and
+    // release buffers normally so the guest can keep working in the background.
+    if (w == 0 && h == 0) {
+        hidden_ = true;
+        return;
+    }
     if (w <= 0 || h <= 0) return;
-    if (w > 4096) w = 4096;
-    if (h > 4096) h = 4096;
-    if (w == width_ && h == height_) return;
+    w = std::min(w, 4096);
+    h = std::min(h, 4096);
+    const bool restoring = hidden_;
+    hidden_ = false;
+    if ((w == width_ && h == height_) || !link_.ensure_fb(w, h)) {
+        // Even a static final frame committed while hidden must become visible.
+        if (restoring && first_frame_presented_) link_.send_damage(0, 0, width_, height_);
+        return;
+    }
     width_ = w;
     height_ = h;
-    if (link_.ensure_fb(w, h)) {
-        link_.send_fb_header();
-    }
+    link_.send_fb_header();
     for (Client* c : clients_) {
         for (uint32_t oid : c->output_ids) {
             WlMsgOut mode(oid, 1);
@@ -1034,6 +1048,9 @@ void WlServer::on_resize(int w, int h) {
         }
         for (auto& kv : c->surfaces) {
             if (kv.second.xdg_toplevel_id) {
+                // A new memfd has no prior pixels, even if the buffer size
+                // has not caught up with the new configure yet.
+                kv.second.last_w = 0;
                 send_configure(*c, kv.first);
             }
         }
@@ -1206,9 +1223,8 @@ int WlServer::tick_frames() {
     if (!any_pending) return -1;
     uint32_t now = now_ms();
     uint32_t elapsed = now - last_frame_ms_;
-    if (elapsed < 16) {
-        return static_cast<int>(16 - elapsed);
-    }
+    const uint32_t interval = hidden_ ? 250 : 16;
+    if (elapsed < interval) return static_cast<int>(interval - elapsed);
     last_frame_ms_ = now;
     for (Client* c : clients_) {
         for (auto& kv : c->surfaces) {

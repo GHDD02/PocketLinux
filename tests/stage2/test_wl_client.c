@@ -187,7 +187,9 @@ static void ptr_button(void* d, struct wl_pointer* p, uint32_t s, uint32_t t, ui
 }
 static void ptr_axis(void* d, struct wl_pointer* p, uint32_t t, uint32_t axis, wl_fixed_t val) {
     (void)p; (void)t; (void)axis; (void)val;
-    ((struct App*)d)->saw_wheel = 1;
+    struct App* app = d;
+    if (!app->saw_wheel) commit_solid(app, 640, 480, 0x008899AAu);
+    app->saw_wheel = 1;
 }
 static void ptr_frame(void* d, struct wl_pointer* p) { (void)d; (void)p; }
 static void ptr_axis_src(void* d, struct wl_pointer* p, uint32_t src) { (void)d; (void)p; (void)src; }
