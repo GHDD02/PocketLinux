@@ -65,8 +65,6 @@ if [[ "$profile" != labwc ]]; then
       if [ "$PROFILE" = xfce ]; then
         install -Dm644 /test/xfce/probe.desktop /root/.config/autostart/probe.desktop
         cp /test/xfce/browser.html /tmp/
-      else
-        cp /test/plasma/live_browser.py /tmp/
       fi
       cp /test/$PROFILE/probe /tmp/
       rm -f /etc/machine-id

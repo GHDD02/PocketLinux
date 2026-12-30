@@ -21,13 +21,26 @@ while [ ! -f /tmp/show-term ]; do sleep 1; done
 konsole --separate -e /bin/bash -c 'cat /etc/debian_version; touch /tmp/term-ready; exec /bin/bash' &
 while [ ! -f /tmp/show-firefox ]; do sleep 1; done
 firefox-esr --version
-firefox-esr --marionette https://www.debian.org/ &
-if [ -f /tmp/live_browser.py ]; then
-    if python3 -Bu /tmp/live_browser.py >/tmp/browser.log 2>&1; then
-        echo PASS >/tmp/browser-result
-    else
-        echo FAIL >/tmp/browser-result
-    fi
+if [ -f /tmp/test-dock ]; then
+    firefox-esr --marionette https://www.debian.org/ &
+    while [ ! -f /tmp/show-office ]; do sleep 1; done
+else
+    firefox-esr https://www.debian.org/ &
+    while [ ! -f /tmp/show-office ]; do
+        for request in /tmp/open-*; do
+            [ -f "$request" ] || continue
+            case "${request##*/}" in
+                open-site-plasma) url='https://kde.org/plasma-desktop/' ;;
+                open-search-web) url='https://duckduckgo.com/?q=debian+13+trixie' ;;
+                open-search-man) url='https://manpages.debian.org/jump?q=apt-get' ;;
+                open-search-pathlib) url='https://docs.python.org/3/search.html?q=pathlib' ;;
+                open-search-sqlite) url='https://docs.python.org/3/search.html?q=sqlite3' ;;
+                *) continue ;;
+            esac
+            rm "$request"
+            firefox-esr --new-tab "$url" &
+        done
+        sleep 1
+    done
 fi
-while [ ! -f /tmp/show-office ]; do sleep 1; done
 libreoffice --writer --norestore --nologo >/tmp/office.log 2>&1

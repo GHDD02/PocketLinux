@@ -16,22 +16,7 @@ for app in files term web firefox office; do
     if [[ "$app" == web && "$profile" == plasma ]]; then continue; fi
     guest touch "files/rootfs/tmp/show-$app"
     if [[ "$app" == firefox && "$profile" == plasma ]]; then
-        limit=$((SECONDS + 360))
-        while (( SECONDS < limit )); do
-            if label=$(guest cat files/rootfs/tmp/capture 2>/dev/null); then
-                label=${label%$'\r'}
-                [[ "$label" =~ ^[a-z-]+$ ]]
-                adb exec-out screencap -p > "$work/$label.png"
-                guest rm files/rootfs/tmp/capture
-                echo "Firefox screen $label"
-            elif guest ls files/rootfs/tmp/browser-result > /dev/null 2>&1; then
-                break
-            fi
-            sleep 0.6
-        done
-        guest cat files/rootfs/tmp/browser.log | tee "$work/browser.log"
-        guest grep -q PASS files/rootfs/tmp/browser-result
-        grep -q PLASMA_LIVE_BROWSER_PASS "$work/browser.log"
+        timeout 380 /usr/bin/python3 -Bu tests/plasma/android_browser.py "$work" "$id" 2>&1 | tee "$work/browser.log" || browser_failed=1
         continue
     fi
     if [[ "$app" == firefox ]]; then
@@ -104,3 +89,4 @@ for attempt in {2..20}; do
 done
 sleep 5
 adb exec-out screencap -p > "$work/restarted.png"
+if [[ "${browser_failed:-0}" == 1 ]]; then echo "Firefox checks failed"; exit 1; fi

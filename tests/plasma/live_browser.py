@@ -149,20 +149,3 @@ def exercise(port, pause, capture):
         print('PLASMA_LIVE_BROWSER_PASS', successes, flush=True)
     finally:
         browser.sock.close()
-
-
-if __name__ == '__main__':
-    # In the Android test, talk to Firefox over Debian loopback. The host
-    # captures the physical AVD surface and acknowledges each requested frame.
-    def screenshot(label):
-        request = Path('/tmp/capture')
-        temp = request.with_suffix('.tmp')
-        temp.write_text(label)
-        temp.replace(request)
-        until = time.monotonic() + 30
-        while request.exists():
-            if time.monotonic() > until:
-                raise TimeoutError('Android did not capture ' + label)
-            time.sleep(0.2)
-
-    exercise(2828, time.sleep, screenshot)
