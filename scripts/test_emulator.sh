@@ -19,7 +19,7 @@ sdkmanager "ndk;29.0.14206865" "platforms;android-36" "build-tools;35.0.0" "plat
 echo no | avdmanager create avd -n plx -k "$image" -d pixel_6
 if [[ "$profile" == plasma ]]; then
   # The AVD represents a phone without an attached physical keyboard.
-  sed -i 's/^hw.keyboard *=.*/hw.keyboard=no/' "$HOME/.android/avd/plx.avd/config.ini"
+  sed -i 's/^hw.keyboard *=.*/hw.keyboard=no/' "$ANDROID_AVD_HOME/plx.avd/config.ini"
 fi
 adb start-server
 emulator -avd plx -port 5564 -no-window -no-audio -no-snapshot -no-boot-anim \
@@ -103,6 +103,10 @@ adb shell wm density 448
 # A fresh AVD may dim the entire surface behind the immersive-mode tutorial.
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb install -g build/emulator-apk/PocketLinux.apk
+if [[ "$profile" == plasma ]]; then
+  timeout 45 adb shell am instrument -w "$id/com.pocketlinux.app.FrameTest" | tee "$work/frame.log"
+  grep -q FRAME_COPY_PASS "$work/frame.log"
+fi
 adb shell cmd locale set-app-locales "$id" --user 0 --locales ru-RU
 base="$(adb shell pm path "$id" | tr -d '\r' | sed -n 's/^package:\(.*\)\/base.apk$/\1/p')"
 [[ -n "$base" ]]

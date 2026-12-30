@@ -2,6 +2,12 @@
 set -eu
 export WAYLAND_DISPLAY=wayland-plasma QT_QPA_PLATFORM=wayland
 dbus-update-activation-environment --all
+# KWin may replace --scale with its saved or guessed scale after creating
+# WL-0. Apply the Android display choice before any panels are laid out.
+if [ -n "${POCKETLINUX_SCALE:-}" ]; then
+    LC_ALL=C kscreen-doctor "output.WL-0.scale.$POCKETLINUX_SCALE" ||
+        echo '[plasma] could not set the KWin output scale' >&2
+fi
 echo "[plasma] KWin started"
 xdg-user-dirs-update
 kded6 &

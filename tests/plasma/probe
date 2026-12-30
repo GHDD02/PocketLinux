@@ -7,6 +7,7 @@ gdbus call --session --dest org.kde.plasmashell --object-path /PlasmaShell \
   --method org.kde.PlasmaShell.evaluateScript 'print(panels().map(function(p) {return p.location+":"+p.widgetIds.length}).join(","))' >/tmp/layout
 cat /tmp/layout
 grep -q 'top:' /tmp/layout && grep -q 'bottom:' /tmp/layout || exit 1
+kscreen-doctor -o
 echo "Menu: $XDG_MENU_PREFIX"
 test -s "/etc/xdg/menus/${XDG_MENU_PREFIX}applications.menu"
 for app in org.kde.dolphin firefox-esr org.kde.konsole org.kde.kate libreoffice-writer org.kde.gwenview org.kde.okular systemsettings; do

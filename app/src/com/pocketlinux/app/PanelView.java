@@ -189,7 +189,8 @@ final class PanelView extends View {
 
     /** What the input method composes, underlined at the caret, as Debian shows it inline. */
     private void drawComposing(Canvas canvas, float scale) {
-        Rect at = caret.isEmpty() ? new Rect(0, 0, 1, 20) : caret;
+        Rect at = !caret.isEmpty() ? caret :
+                !caretAnchor.isEmpty() ? caretAnchor : new Rect(0, 0, 1, 20);
         textPaint.setTextSize(at.height() * 0.8f * scale);
         Paint.FontMetrics m = textPaint.getFontMetrics();
         float w = textPaint.measureText(composing);

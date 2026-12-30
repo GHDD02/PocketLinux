@@ -34,9 +34,10 @@ final class Link {
         /** A part of the frame changed, or the frame is new. */
         default void onFrame(Bitmap frame) { }
 
-        /** Where the caret is, and the window it is in; empty when there is none. */
+        /** KWin has activated or deactivated a Wayland text input. */
         default void onEditor(boolean enabled) { }
 
+        /** Where the caret is, and the window it is in; empty when there is none. */
         default void onCaret(Rect caret, Rect window) { }
 
         /** Whether a finger that moves drags what is at this place, or scrolls. */
@@ -362,20 +363,32 @@ final class Link {
 
     /** Copies a part of the shared frame into the bitmap. The view draws under the same lock. */
     private void copy(int x, int y, int w, int h) {
-        if (shared == null || frame == null || w <= 0 || h <= 0) return;
-        // Not copyPixelsFromBuffer: Debian has blue in the lowest byte, a bitmap red, and setPixels swaps them. The highest
-        // byte may be anything, since the bitmap has no alpha.
-        int needed = w * h;
-        if (row.length < needed) row = new int[needed];
-        for (int j = 0; j < h; j++) {
-            shared.position((y + j) * stride + x);
-            shared.get(row, j * w, w);
-        }
+        if (shared == null || frame == null || x < 0 || y < 0 || w <= 0 || h <= 0 ||
+                w > frame.getWidth() - x || h > frame.getHeight() - y || w > stride - x ||
+                (long)(y + h - 1) * stride + x + w > shared.capacity()) return;
         synchronized (frame) {
-            frame.setPixels(row, 0, w, x, y, w, h);
+            // Before the first visible frame, retain the colour check used by
+            // startup. The bounded fallback also works if JNI is unavailable.
+            if (!content || !FrameCopy.available || !FrameCopy.blit(frame, shared, stride, x, y, w, h)) {
+                int rows = Math.min(h, Math.max(1, 65536 / w));
+                if (row.length < rows * w) row = new int[rows * w];
+                for (int j = 0; j < h; j += rows) {
+                    int lines = Math.min(rows, h - j);
+                    if (stride == w) {
+                        shared.position((y + j) * stride);
+                        shared.get(row, 0, lines * w);
+                    } else {
+                        for (int k = 0; k < lines; k++) {
+                            shared.position((y + j + k) * stride + x);
+                            shared.get(row, k * w, w);
+                        }
+                    }
+                    frame.setPixels(row, 0, w, x, y + j, w, lines);
+                    checkContent(row, lines * w);
+                }
+            }
         }
         listener.onFrame(frame);
-        checkContent(row, needed);
     }
 
     void pointer(int x, int y, int buttons) {

@@ -62,6 +62,10 @@ target_compile_options(plxsetup PRIVATE
 target_link_libraries(plxsetup PRIVATE z)
 
 if(ANDROID)
+  add_library(plxframe SHARED display/frame.c)
+  target_link_libraries(plxframe PRIVATE jnigraphics)
+  target_compile_options(plxframe PRIVATE -Wall -Wextra)
+
   # Keep the runtime clear of guest ET_EXEC images. The emulator's
   # x86_64 Bionic uses signed 32-bit displacements to weak symbols.
   set(PLX_IMAGE_BASE 0x1F00000000)

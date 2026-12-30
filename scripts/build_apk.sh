@@ -29,7 +29,7 @@ if [[ "${1:-}" == --emulator ]]; then
   cmake -S "$ROOT" -B "$NATIVE" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-29
-  cmake --build "$NATIVE" --target "${BINS[@]}"
+  cmake --build "$NATIVE" --target "${BINS[@]}" plxframe
 else
   "$ROOT/scripts/build_native.sh"
   BINS+=(pntsound pntvk pntgl)
@@ -73,6 +73,10 @@ elif [[ "$ID" == com.pocketlinux.app.xfce || "$ID" == com.pocketlinux.app.plasma
   sed -i "s|android:label=\"@string/app_name\"|android:label=\"PocketLinux ${profile^}\"|;s|@drawable/ic_launcher|@drawable/ic_$profile|;s|@style/App\"|@style/Xfce\"|" "$OUT/AndroidManifest.xml"
 fi
 EXTRA_TESTS=()
+if [[ "$ABI" == x86_64 && "$profile" == plasma ]]; then
+  sed -i '/<\/manifest>/i\    <instrumentation android:name="com.pocketlinux.app.FrameTest" android:targetPackage="com.pocketlinux.app.plasma" />' "$OUT/AndroidManifest.xml"
+  EXTRA_TESTS+=("$ROOT/tests/android/FrameTest.java")
+fi
 if [[ "$ABI" == x86_64 && "$ID" == com.pocketlinux.app.test ]]; then
   sed -i '/<\/manifest>/i\    <instrumentation android:name="com.pocketlinux.app.RestartTest" android:targetPackage="com.pocketlinux.app.test" />' "$OUT/AndroidManifest.xml"
   EXTRA_TESTS+=("$ROOT/tests/android/RestartTest.java")
@@ -102,6 +106,7 @@ fi
 for bin in "${BINS[@]}"; do
   cp "$NATIVE/$bin" "$OUT/apk/lib/$ABI/lib$bin.so"
 done
+cp "$NATIVE/libplxframe.so" "$OUT/apk/lib/$ABI/"
 STRIP="$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip 2>/dev/null | head -1 || true)"
 [[ -n "$STRIP" ]] && "$STRIP" --strip-debug "$OUT"/apk/lib/"$ABI"/*.so
 
