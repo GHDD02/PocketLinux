@@ -110,12 +110,13 @@ jobs:
           sudo apt-get install -y acl ninja-build python3-pil tesseract-ocr tesseract-ocr-eng tesseract-ocr-rus zstd
           sudo setfacl -m "u:$(id -un):rw" /dev/kvm
       - name: Prepare the isolated graphics test
-        if: contains(github.event.head_commit.message, '[plasma-gpu]')
+        if: contains(github.event.head_commit.message, '[plasma-gpu]') || contains(github.event.head_commit.message, '[plasma-lab]')
         run: |
           python3 -m pip install --user meson==1.7.2
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - name: Test Android service and desktop
         env:
+          PLX_GRAPHICS_LAB: ${{ contains(github.event.head_commit.message, '[plasma-gpu]') || contains(github.event.head_commit.message, '[plasma-lab]') }}
           PLX_GPU_TEST: ${{ contains(github.event.head_commit.message, '[plasma-gpu]') }}
           PLX_VIDEO_TEST: ${{ contains(github.event.head_commit.message, '[plasma-video]') }}
           PLX_DISPLAY_ONLY: ${{ contains(github.event.head_commit.message, '[plasma-display]') }}

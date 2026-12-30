@@ -75,6 +75,9 @@ public final class DesktopProfileTest {
         var prefs = plasma.resolve("root/.config/kdeglobals");
         assert Files.readString(prefs).equals("plasma/kdeglobals");
         assert Files.readString(runtime.resolve("session")).equals("plasma/session");
+        assert Files.notExists(plasma.resolve("usr/local/bin/pocket-gpu"));
+        DesktopProfile.installPlasma(plasma, assets, true);
+        assert Files.isExecutable(plasma.resolve("usr/local/bin/pocket-gpu"));
         Files.writeString(prefs, "personal");
         Files.createFile(runtime.resolve("session-ready"));
         Files.writeString(runtime.resolve("workspace"), "old");

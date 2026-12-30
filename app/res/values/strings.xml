@@ -159,4 +159,10 @@
     <string name="xfce_download">Downloading Debian 13</string>
     <string name="xfce_unpack">Unpacking Debian 13</string>
     <string name="video_failed">Android could not play this video.</string>
+    <string name="graphics_check">Test GPU and video</string>
+    <string name="graphics_working">Checking Debian rendering and 720p video decoding…</string>
+    <string name="graphics_hw">Hardware</string>
+    <string name="graphics_sw">Software</string>
+    <string name="graphics_failed">Test failed</string>
+    <string name="graphics_ok">Pixels verified</string>
 </resources>

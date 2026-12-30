@@ -4,7 +4,7 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.os.Bundle;
 
-/** Only the x86_64 emulator test allows software video decoders. */
+/** Exercise all four clips on the disposable x86_64 emulator. */
 public final class CodecTest extends Instrumentation {
     @Override public void onCreate(Bundle args) { super.onCreate(args); start(); }
 

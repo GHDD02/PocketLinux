@@ -156,4 +156,10 @@
     <string name="xfce_download">Загрузка Debian 13</string>
     <string name="xfce_unpack">Распаковка Debian 13</string>
     <string name="video_failed">Не удалось воспроизвести это видео через Android.</string>
+    <string name="graphics_check">Проверить GPU и видео</string>
+    <string name="graphics_working">Проверяем вывод Debian и декодирование видео 720p…</string>
+    <string name="graphics_hw">Аппаратный</string>
+    <string name="graphics_sw">Программный</string>
+    <string name="graphics_failed">Проверка не пройдена</string>
+    <string name="graphics_ok">Пиксели совпали</string>
 </resources>

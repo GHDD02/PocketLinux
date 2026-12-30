@@ -703,6 +703,16 @@ public final class MainActivity extends PanelActivity {
         } else gpu.setText(Gpu.unfit() ? getString(R.string.display_no_gpu) : getString(R.string.display_gpu, Gpu.name()));
         gpu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         root.addView(gpu, blp);
+        if (plasma && session.kernel.virglBinary().canExecute()) {
+            android.widget.Button check = new android.widget.Button(dlgCtx);
+            check.setText(R.string.graphics_check);
+            TextView results = new TextView(dlgCtx);
+            results.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            results.setTextIsSelectable(true);
+            check.setOnClickListener(v -> GraphicsCheck.run(this, session.kernel, check, results));
+            root.addView(check, blp);
+            root.addView(results, blp);
+        }
 
         refresh.run();
 
