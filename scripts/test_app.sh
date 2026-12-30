@@ -12,4 +12,5 @@ done
 
 "$ROOT/tests/desktop/test_browser.sh"
 python3 -B "$ROOT/tests/plasma/test_input.py"
+python3 -B "$ROOT/tests/gpu/test_launcher.py"
 bash "$ROOT/tests/plasma/test_session.sh"

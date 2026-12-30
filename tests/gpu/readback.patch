@@ -1,0 +1,14 @@
+--- a/src/vrend/vrend_renderer.c
++++ b/src/vrend/vrend_renderer.c
+@@ -9855,6 +9855,11 @@
+    do_readpixels(res, 0, info->level, info->box->z, info->box->x, y1,
+                  info->box->width, info->box->height, format, type, send_size, data);
+
++   if ((res->base.bind & VIRGL_BIND_DISPLAY_TARGET) && info->box->width > 100)
++      fprintf(stderr, "PLX_READBACK format=%d bind=%x read=%x gles=%d bgra=%d width=%d\n",
++              fmt, res->base.bind, format, vrend_state.use_gles,
++              vrend_format_is_bgra(fmt), info->box->width);
++
+    /* on GLES, texture-backed BGR* resources are always stored with RGB* internal format, but
+     * the guest will expect to readback the data in BGRA format.
+     * Since the GLES API doesn't allow format conversions like GL, we CPU-swizzle the data

@@ -25,6 +25,9 @@ source_archive() {
 source_archive e libe/libepoxy/libepoxy_1.5.10.orig.tar.gz a7ced37f4102b745ac86d6a70a9da399cc139ff168ba6b8002b4d8d43c900c15
 source_archive v v/virglrenderer/virglrenderer_1.3.0.orig.tar.bz2 088040d130eaa0458a978fe7867fbfb1fcf1fdff52bf3b27a00658828bc4189f
 patch -s -d v -p1 < "$root/driver/virgl/android.patch"
+if [[ "$arch" == x86_64 && "${PLX_GEARS_TEST:-false}" == true ]]; then
+  patch -s -d v -p1 < "$root/tests/gpu/readback.patch"
+fi
 base="$PWD/$arch"
 mkdir -p "$base"
 bin="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
