@@ -117,6 +117,7 @@ jobs:
       - name: Test Android service and desktop
         env:
           PLX_GPU_TEST: ${{ contains(github.event.head_commit.message, '[plasma-gpu]') }}
+          PLX_VIDEO_TEST: ${{ contains(github.event.head_commit.message, '[plasma-video]') }}
           PLX_DISPLAY_ONLY: ${{ contains(github.event.head_commit.message, '[plasma-display]') }}
           PLX_PROFILE: ${{ contains(github.event.head_commit.message, '[plasma-profile]') }}
           PLX_TEST_PLASMA: ${{ contains(github.event.head_commit.message, '[plasma-test]') }}

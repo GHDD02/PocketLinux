@@ -158,4 +158,5 @@
     <string name="xfce_starting">Starting Debian 13 · Xfce</string>
     <string name="xfce_download">Downloading Debian 13</string>
     <string name="xfce_unpack">Unpacking Debian 13</string>
+    <string name="video_failed">Android could not play this video.</string>
 </resources>

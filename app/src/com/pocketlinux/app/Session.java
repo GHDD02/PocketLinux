@@ -475,6 +475,12 @@ final class Session implements Link.Listener {
             }
             Context from = front != null ? front : app;
             try {
+                if (verb.equals("video")) {
+                    if (front != null && front.hasWindowFocus() && Releases.PLASMA_ID.equals(app.getPackageName()))
+                        front.startActivity(new Intent(front, VideoActivity.class)
+                                .setData(LinuxFiles.video(app, what, kernel.hasPhoneStorage())));
+                    return;
+                }
                 Intent i = LinuxFiles.intent(from, verb, what);
                 if (!verb.equals("open") || !what.startsWith("http"))
                     i = Intent.createChooser(i, null).putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS,

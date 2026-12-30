@@ -31,7 +31,7 @@ final class DesktopProfile {
         Path config = directory(directory(root, "root"), ".config");
         Path runtime = directory(directory(directory(root, "run"), "pocket"), "plasma");
         Files.deleteIfExists(runtime.resolve("session-ready"));
-        for (String name : new String[]{"session", "workspace", "check-session", "layout.js", "input.py"}) {
+        for (String name : new String[]{"session", "workspace", "check-session", "layout.js", "input.py", "video.py"}) {
             Path tmp = Files.createTempFile(runtime, ".plasma-", null);
             try (InputStream in = source.open("plasma/" + name)) {
                 Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
@@ -41,6 +41,9 @@ final class DesktopProfile {
             }
         }
         Source profile = name -> source.open("plasma/" + name);
+        Path local = directory(directory(root, "root"), ".local");
+        Path menus = directory(directory(directory(local, "share"), "kio"), "servicemenus");
+        seedExecutable(menus, "pocket-video.desktop", profile);
         seed(runtime, "solstice.png", profile);
         for (String name : new String[]{"kdeglobals", "kwinrc", "baloofilerc", "kscreenlockerrc"})
             seed(config, name, profile);

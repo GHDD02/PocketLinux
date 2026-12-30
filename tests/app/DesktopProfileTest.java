@@ -81,6 +81,8 @@ public final class DesktopProfileTest {
         DesktopProfile.installPlasma(plasma, assets);
         assert Files.readString(prefs).equals("personal");
         assert Files.readString(runtime.resolve("input.py")).equals("plasma/input.py");
+        assert Files.readString(runtime.resolve("video.py")).equals("plasma/video.py");
+        assert Files.isExecutable(plasma.resolve("root/.local/share/kio/servicemenus/pocket-video.desktop"));
         assert Files.readString(runtime.resolve("workspace")).equals("plasma/workspace");
         assert Files.notExists(runtime.resolve("session-ready"));
         assert Files.notExists(plasma.resolve("root/.config/xfce4"));

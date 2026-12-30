@@ -155,4 +155,5 @@
     <string name="xfce_starting">Запуск Debian 13 · Xfce</string>
     <string name="xfce_download">Загрузка Debian 13</string>
     <string name="xfce_unpack">Распаковка Debian 13</string>
+    <string name="video_failed">Не удалось воспроизвести это видео через Android.</string>
 </resources>

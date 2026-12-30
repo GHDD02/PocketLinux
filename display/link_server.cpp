@@ -284,6 +284,8 @@ void LinkServer::process_control_line(int fd, const std::string& line) {
     }
     if (line.rfind("open ", 0) == 0 && line.size() > 5) {
         send_hand_over("open", line.substr(5));
+    } else if (line.rfind("video /", 0) == 0) {
+        send_hand_over("video", line.substr(6));
     } else if (line == "sound") {
         if (cb_.on_sound_wake) cb_.on_sound_wake(false);
     } else if (line == "sound record") {

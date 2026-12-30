@@ -58,6 +58,20 @@ public final class LinuxFiles extends ContentProvider {
         return i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
     }
 
+    static Uri video(Context ctx, String path, boolean mounted) throws IOException {
+        boolean phone = path.startsWith("/mnt/phone/");
+        if ((!phone && !path.startsWith("/root/")) || (phone && !mounted))
+            throw new IOException(ctx.getString(R.string.video_failed));
+        File dir = phone ? storage() : new File(root(ctx), "root");
+        String base = dir.getCanonicalPath() + "/";
+        if (!phone && !base.equals(root(ctx).getCanonicalPath() + "/root/"))
+            throw new IOException(ctx.getString(R.string.video_failed));
+        File video = new File(dir, path.substring(phone ? "/mnt/phone/".length() : "/root/".length())).getCanonicalFile();
+        if (!video.getPath().startsWith(base) || !video.isFile() || !typeOf(video.getName()).startsWith("video/"))
+            throw new IOException(ctx.getString(R.string.video_failed));
+        return address(ctx, video);
+    }
+
     private static Uri address(Context ctx, File f) throws IOException {
         for (String drive : new String[] {"c", "d"}) {
             String base = (drive.equals("c") ? root(ctx) : storage()).getCanonicalPath() + "/";
