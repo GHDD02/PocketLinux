@@ -22,8 +22,13 @@ if [[ "$profile" == plasma ]]; then
   sed -i 's/^hw.keyboard *=.*/hw.keyboard=no/' "$ANDROID_AVD_HOME/plx.avd/config.ini"
 fi
 adb start-server
+graphics=swiftshader_indirect
+if [[ "${PLX_GPU_TEST:-false}" == true && "${PLX_ANGLE_TEST:-false}" == true ]]; then
+  graphics=swangle
+fi
+echo "AVD GPU backend: $graphics"
 emulator -avd plx -port 5564 -no-window -no-audio -no-snapshot -no-boot-anim \
-  -gpu swiftshader_indirect -memory 4096 -cores 2 -partition-size 11000 >"$work/avd.log" 2>&1 &
+  -gpu "$graphics" -memory 4096 -cores 2 -partition-size 11000 >"$work/avd.log" 2>&1 &
 emu=$!
 cleanup() {
   result=$?
