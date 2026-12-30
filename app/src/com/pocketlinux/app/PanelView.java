@@ -116,7 +116,16 @@ final class PanelView extends View {
         keyboardHeight = Math.max(0, Older.keyboard(insets) - below);
         if (keyboardHeight > 0) keyboardHeight += onKeyboard.applyAsInt(keyboardHeight);
         else onKeyboard.applyAsInt(0);
-        if (keyboardWanted && shownKeyboard && keyboardHeight == 0) keyboardWanted = byItself = false;  // swiped away
+        if (shownKeyboard && keyboardHeight == 0) {
+            keyboardWanted = byItself = false;
+            // A hidden IME still owns the old editable connection. Re-evaluate
+            // onCheckIsTextEditor after layout so subsequent shortcuts and
+            // non-IME keystrokes do not bring it back without another tap.
+            post(() -> {
+                if (!keyboardWanted && isAttachedToWindow() && hasFocus())
+                    getContext().getSystemService(InputMethodManager.class).restartInput(this);
+            });
+        }
         shownKeyboard = keyboardHeight > 0;
         invalidate();
         return insets;

@@ -86,6 +86,8 @@ def check_keyboard(work):
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
         assert wait_for_ime(False), 'IME remained visible after dismissal'
     adb('shell', 'input', 'keyevent', 'KEYCODE_ESCAPE')
+    time.sleep(.8)
+    (work / 'dismissed.png').write_bytes(adb('exec-out', 'screencap', '-p'))
     return 'привет' in entry.decode().lower()
 
 
