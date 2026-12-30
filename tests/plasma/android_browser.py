@@ -1,4 +1,5 @@
 """Drive normal Firefox on the AVD and verify page content below the toolbar."""
+import io
 import os
 from pathlib import Path
 import re
@@ -13,12 +14,14 @@ def adb(*args):
     return subprocess.check_output(['adb', *args], timeout=20)
 
 
-def read_page(path):
+def read_page(path, banner=False):
     # Exclude browser title, tabs and address bar. Search terms alone are
     # never sufficient. Match the article heading or actual result text.
     with Image.open(path) as screen:
         width, height = screen.size
-        body = screen.crop((0, int(height * .24), width, int(height * .89)))
+        # A second crop gives OCR a clean margin around the two-tone Debian banner.
+        top, bottom = (275, 975) if banner else (int(height * .24), int(height * .89))
+        body = screen.crop((0, top, width, bottom))
         body = body.resize((1800, round(body.height * 1800 / width)))
         pixels = body.convert('RGB').tobytes()
         data = ('P6\n%d %d\n255\n' % body.size).encode() + pixels
@@ -29,7 +32,7 @@ def read_page(path):
 
 
 PAGES = [
-    ('site-debian', 'https://www.debian.org/', r'universal operating system|Debian Project|Debian community|the universal|Debian.{0,15}operating system'),
+    ('site-debian', 'https://www.debian.org/', r'universal operating system|Debian Project|Debian community'),
     ('site-plasma', 'https://kde.org/plasma-desktop/', r'Plasma is a Desktop|KDE for You|Get Involved'),
     ('search-web', 'https://duckduckgo.com/?q=debian+13+trixie', r'downloading debian|debian[. ]org.{0,30}(download|releases)|debian 13.{0,40}released'),
     ('search-man', 'https://manpages.debian.org/jump?q=apt-get', r'package handling utility|APT-GET.8.'),
@@ -38,34 +41,52 @@ PAGES = [
 ]
 
 
+def wait_for_ime(visible):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        status = adb('shell', 'dumpsys', 'input_method')
+        # mIsInputViewShown can remain true after the window disappears.
+        if visible and b'mInputShown=true' in status and b'mWindowVisible=true' in status:
+            return True
+        if not visible and b'mInputShown=false' in status and b'mWindowVisible=false' in status:
+            return True
+        time.sleep(.25)
+    return False
+
+
 def check_keyboard(work):
-    # Tap Firefox's location bar. A hardware key event cannot prove that
-    # Android actually opened the IME, so also check the input manager.
     start = time.monotonic()
     adb('shell', 'input', 'tap', '930', '248')
-    shown = False
-    while time.monotonic() - start < 6:
-        status = adb('shell', 'dumpsys', 'input_method')
-        if b'mInputShown=true' in status or b'mIsInputViewShown=true' in status:
-            shown = True
-            print('ANDROID_IME_SHOWN_MS', round((time.monotonic()-start)*1000), flush=True)
-            break
-        time.sleep(.15)
-    time.sleep(.8)
+    if not wait_for_ime(True):
+        (work / 'no-keyboard.png').write_bytes(adb('exec-out', 'screencap', '-p'))
+        return False
+    print('ANDROID_IME_VISIBLE_MS', round((time.monotonic()-start)*1000), flush=True)
+    time.sleep(1)
     (work / 'keyboard.png').write_bytes(adb('exec-out', 'screencap', '-p'))
-    if not shown:
-        for line in status.decode(errors='replace').splitlines():
-            if any(k in line for k in ('mInputShown=', 'mIsInputViewShown=', 'mShowRequested=', 'mWindowVisible=', 'mCurFocusedWindow=')):
-                print(line[:200])
-    if shown:
-        adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_A')
-        adb('shell', 'input', 'text', 'pocketlinux')
-        time.sleep(1)
-        (work / 'keyboard-text.png').write_bytes(adb('exec-out', 'screencap', '-p'))
+    adb('shell', 'input', 'keycombination', 'KEYCODE_CTRL_LEFT', 'KEYCODE_A')
+    # Pixel 6, API 36 at 2340x1080 with the app locale set to ru-RU.
+    # Touch п р и в е т on Gboard. Injecting adb text would skip commitText.
+    for x, y in [(1030,660), (1230,660), (1230,774), (627,660), (1030,547), (1420,774)]:
+        adb('shell', 'input', 'tap', str(x), str(y))
+        time.sleep(.15)
+    time.sleep(1)
+    path = work / 'keyboard-text.png'
+    path.write_bytes(adb('exec-out', 'screencap', '-p'))
+    with Image.open(path) as screen:
+        cropped = screen.crop((517, 210, 1050, 271))
+        data = io.BytesIO()
+        cropped.resize((1599, 183)).save(data, 'PNG')
+    entry = subprocess.check_output(['tesseract', 'stdin', 'stdout', '-l', 'rus', '--psm', '7'],
+                                    input=data.getvalue(), stderr=subprocess.DEVNULL, timeout=15)
+    print('GBOARD_READBACK', entry.decode().strip()[:50], flush=True)
+    # The navigation bar down arrow dismisses Gboard even while the location
+    # bar consumes Back or Escape. Verify the window has gone before browsing.
+    adb('shell', 'input', 'tap', '238', '1015')
+    if not wait_for_ime(False):
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-        time.sleep(1)
+        assert wait_for_ime(False), 'IME remained visible after dismissal'
     adb('shell', 'input', 'keyevent', 'KEYCODE_ESCAPE')
-    return shown
+    return 'привет' in entry.decode().lower()
 
 
 def run(work, package):
@@ -86,6 +107,8 @@ def run(work, package):
             time.sleep(3)
             frame.write_bytes(adb('exec-out', 'screencap', '-p'))
             body = read_page(frame)
+            if name == 'site-debian' and not re.search(expected, body, re.I):
+                body = read_page(frame, banner=True)
             if re.search(expected, body, re.I) and (name != 'search-sqlite' or 'sqlite' in body.lower()):
                 print('FIREFOX_SCREEN_PASS', name, body[:450], flush=True)
                 passed.append(name)
@@ -112,7 +135,7 @@ def run(work, package):
     assert 'site-debian' in passed and 'site-plasma' in passed
     assert len([n for n in passed if n.startswith('search-')]) >= 3
     print('PLASMA_ANDROID_LIVE_BROWSER_PASS')
-    assert keyboard, 'Tapping the Firefox address bar did not show an Android keyboard'
+    assert keyboard, 'Gboard did not deliver the expected word to Firefox'
 
 
 if __name__ == '__main__':

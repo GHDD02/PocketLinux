@@ -23,7 +23,7 @@ if [[ "$profile" == plasma ]]; then
 fi
 adb start-server
 emulator -avd plx -port 5564 -no-window -no-audio -no-snapshot -no-boot-anim \
-  -gpu swiftshader_indirect -memory 3072 -cores 2 -partition-size 11000 >"$work/avd.log" 2>&1 &
+  -gpu swiftshader_indirect -memory 4096 -cores 2 -partition-size 11000 >"$work/avd.log" 2>&1 &
 emu=$!
 cleanup() {
   result=$?
