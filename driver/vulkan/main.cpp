@@ -181,6 +181,24 @@ struct VulkanDaemon final : ControlHandler, Backend {
         if (probe) {
             auto first = physicals.get(physical_handles[0]);
             const u32 v = first ? first->props.apiVersion : api_version;
+            // The Linux guest cannot infer interop or video support from the API version.
+            u32 count = 0;
+            if (first && vkEnumerateDeviceExtensionProperties(first->device, nullptr, &count, nullptr) == VK_SUCCESS) {
+                std::vector<VkExtensionProperties> exts(count);
+                if (vkEnumerateDeviceExtensionProperties(first->device, nullptr, &count, exts.data()) == VK_SUCCESS) {
+                    for (const char* name : {"VK_ANDROID_external_memory_android_hardware_buffer",
+                                             "VK_EXT_external_memory_dma_buf", "VK_EXT_image_drm_format_modifier",
+                                             "VK_EXT_queue_family_foreign", "VK_KHR_external_memory_fd",
+                                             "VK_KHR_video_queue", "VK_KHR_video_decode_queue",
+                                             "VK_KHR_video_decode_h264", "VK_KHR_video_decode_h265",
+                                             "VK_KHR_video_decode_av1"}) {
+                        bool found = std::any_of(exts.begin(), exts.begin() + count, [name](const auto& ext) {
+                            return std::strcmp(ext.extensionName, name) == 0;
+                        });
+                        std::printf("%s %s\n", name, found ? "yes" : "no");
+                    }
+                }
+            }
             std::printf("gpu %s\nvulkan %u.%u.%u\ndevices %zu\nok\n",
                         first ? first->props.deviceName : "unknown",
                         VK_API_VERSION_MAJOR(v), VK_API_VERSION_MINOR(v), VK_API_VERSION_PATCH(v),

@@ -1,0 +1,81 @@
+--- a/meson.build
++++ b/meson.build
+@@ -295,7 +295,7 @@
+
+ if with_egl
+    if cc.has_header('epoxy/egl.h', dependencies: epoxy_dep) and epoxy_dep.get_variable(pkgconfig: 'epoxy_has_egl') == '1'
+-      if with_host_windows or with_host_darwin
++      if with_host_windows or with_host_darwin or host_machine.system() == 'android'
+          have_egl = true
+       else
+          if libdrm_dep.found()
+--- a/src/mesa/util/os_misc.c
++++ b/src/mesa/util/os_misc.c
+@@ -52,7 +52,7 @@
+ #endif
+
+
+-#if DETECT_OS_ANDROID
++#if 0 /* no platform-private log/properties headers in NDK */
+ #  define LOG_TAG "MESA"
+ #  include <unistd.h>
+ #  include <log/log.h>
+@@ -116,13 +116,13 @@
+    fflush(stdout);
+    fputs(message, fout);
+    fflush(fout);
+-#  if DETECT_OS_ANDROID
++#  if 0
+    LOG_PRI(ANDROID_LOG_ERROR, LOG_TAG, "%s", message);
+ #  endif
+ #endif
+ }
+
+-#if DETECT_OS_ANDROID
++#if 0 /* no platform-private log/properties headers in NDK */
+ #  include <ctype.h>
+ #  include "hash_table.h"
+ #  include "ralloc.h"
+@@ -205,7 +205,7 @@
+ os_get_option(const char *name)
+ {
+    const char *opt = getenv(name);
+-#if DETECT_OS_ANDROID
++#if 0 /* no platform-private log/properties headers in NDK */
+    if (!opt) {
+       opt = os_get_android_option(name);
+    }
+--- a/src/vrend/vrend_winsys.c
++++ b/src/vrend/vrend_winsys.c
+@@ -76,6 +76,12 @@
+       }
+
+       use_context = CONTEXT_EGL;
++#elif defined(HAVE_EPOXY_EGL_H)
++      (void)preferred_fd;
++      egl = virgl_egl_init(EGL_DEFAULT_DISPLAY, true, true);
++      if (!egl)
++         return -1;
++      use_context = CONTEXT_EGL;
+ #else
+       (void)preferred_fd;
+       virgl_error("EGL is not supported on this platform\n");
+@@ -98,15 +104,17 @@
+
+ void vrend_winsys_cleanup(void)
+ {
+-#ifdef ENABLE_GBM
++#ifdef HAVE_EPOXY_EGL_H
+    if (use_context == CONTEXT_EGL) {
+       virgl_egl_destroy(egl);
+       egl = NULL;
+       use_context = CONTEXT_NONE;
++#ifdef ENABLE_GBM
+       if (gbm) {
+          virgl_gbm_fini(gbm);
+          gbm = NULL;
+       }
++#endif
+    } else if (use_context == CONTEXT_EGL_EXTERNAL) {
+       free(egl);
+       egl = NULL;

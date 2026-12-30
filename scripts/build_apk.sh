@@ -29,6 +29,7 @@ if [[ "${1:-}" == --emulator ]]; then
   cmake -S "$ROOT" -B "$NATIVE" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
     -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-29
+  if [[ "${PLX_GPU_TEST:-false}" == true ]]; then BINS+=(pntgl pntvk); fi
   cmake --build "$NATIVE" --target "${BINS[@]}" plxframe
 else
   "$ROOT/scripts/build_native.sh"
@@ -111,6 +112,13 @@ for bin in "${BINS[@]}"; do
   cp "$NATIVE/$bin" "$OUT/apk/lib/$ABI/lib$bin.so"
 done
 cp "$NATIVE/libplxframe.so" "$OUT/apk/lib/$ABI/"
+if [[ "${PLX_GPU_TEST:-false}" == true ]]; then
+  arch=x86_64
+  if [[ "$ABI" == arm64-v8a ]]; then arch=aarch64; fi
+  ANDROID_NDK_HOME="$NDK" "$ROOT/scripts/build_virgl.sh" "$arch" "$OUT/virgl"
+  cp "$OUT/virgl/libplxvirgl.so" "$OUT/apk/lib/$ABI/"
+  cp "$OUT/virgl/"*.txt "$OUT/apk/assets/"
+fi
 STRIP="$(ls "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-strip 2>/dev/null | head -1 || true)"
 [[ -n "$STRIP" ]] && "$STRIP" --strip-debug "$OUT"/apk/lib/"$ABI"/*.so
 

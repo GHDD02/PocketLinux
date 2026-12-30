@@ -85,16 +85,16 @@ if(ANDROID)
 
   # Standalone Vulkan ICD daemon (Android 10+ / API 29+).
   add_executable(pntvk driver/vulkan/main.cpp driver/vulkan/triangle.cpp)
-  target_compile_options(pntvk PRIVATE --target=aarch64-linux-android29
+  target_compile_options(pntvk PRIVATE
     -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -fno-rtti)
-  target_link_options(pntvk PRIVATE --target=aarch64-linux-android29 -static-libstdc++)
+  target_link_options(pntvk PRIVATE -static-libstdc++)
   target_link_libraries(pntvk PRIVATE pntvk_bridge vulkan)
 
   # Standalone OpenGL ES 3.x probe daemon (Android 10 / API 29+).
   add_executable(pntgl driver/gl/main.cpp driver/gl/glsl_es.cpp)
-  target_compile_options(pntgl PRIVATE --target=aarch64-linux-android29
+  target_compile_options(pntgl PRIVATE
     -Wall -Wextra -Wno-unused-parameter -fno-rtti)
-  target_link_options(pntgl PRIVATE --target=aarch64-linux-android29 -static-libstdc++)
+  target_link_options(pntgl PRIVATE -static-libstdc++)
   target_link_libraries(pntgl PRIVATE EGL GLESv3)
 
   # Android AAudio mixer daemon (reused from PocketNT v0.2.5, sound.hpp ABI).

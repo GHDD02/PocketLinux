@@ -56,6 +56,11 @@ export POCKETLINUX_KEYSTORE="$work/test.keystore"
 keytool -genkeypair -keystore "$POCKETLINUX_KEYSTORE" -alias emitter -keyalg RSA \
   -storepass android -keypass android -validity 10 -dname "CN=Emulator Test"
 
+if [[ "${PLX_GPU_TEST:-false}" == true ]]; then
+  source tests/gpu/android.sh
+  exit 0
+fi
+
 if [[ "${PLX_DISPLAY_ONLY:-false}" == true ]]; then
   [[ "$profile" == plasma ]]
   id=com.pocketlinux.app.plasma
