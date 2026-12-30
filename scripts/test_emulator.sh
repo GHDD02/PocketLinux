@@ -23,7 +23,7 @@ if [[ "$profile" == plasma ]]; then
 fi
 adb start-server
 graphics=swiftshader_indirect
-if [[ "${PLX_GPU_TEST:-false}" == true && "${PLX_ANGLE_TEST:-false}" == true ]]; then
+if [[ "${PLX_ANGLE_TEST:-false}" == true ]]; then
   graphics=swangle
 fi
 echo "AVD GPU backend: $graphics"
@@ -85,10 +85,11 @@ fi
 
 if [[ "$profile" != labwc ]]; then
   id="com.pocketlinux.app.$profile"
-  docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive -e PROFILE="$profile" \
+  docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive -e PROFILE="$profile" -e PLX_GEARS_TEST \
     -v "$PWD/desktop/$profile:/profile:ro" -v "$PWD/tests:/test:ro" debian:trixie-slim \
     sh -ec 'apt-get update -qq
       xargs apt-get install -y --no-install-recommends < /profile/packages
+      if [ "${PLX_GEARS_TEST:-false}" = true ]; then apt-get install -y --no-install-recommends mesa-utils-bin; fi
       echo "ru_RU.UTF-8 UTF-8" > /etc/locale.gen
       locale-gen
       echo KEYMAP=us > /etc/vconsole.conf

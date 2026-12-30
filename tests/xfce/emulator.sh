@@ -25,6 +25,7 @@ if [[ "$profile" == plasma ]]; then
     fi
     echo PLASMA_NO_KEYBOARD_ON_DESKTOP_PASS
     if [[ "${PLX_VIDEO_TEST:-false}" == true ]]; then source tests/gpu/playback.sh; fi
+    if [[ "${PLX_GEARS_TEST:-false}" == true ]]; then source tests/gpu/gears.sh; exit 0; fi
 fi
 for app in files term web firefox office; do
     if [[ "$app" == web && "$profile" == plasma ]]; then continue; fi
