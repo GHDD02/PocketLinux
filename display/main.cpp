@@ -143,7 +143,7 @@ pid_t spawn_guest(const std::string& runtime,
                   const std::string& root,
                   const std::string& phone,
                   const std::string& log_path,
-                  int dpi, int width, int height,
+                  int dpi, int width, int height, double scale,
                   int shm_table_fd,
                   const plx_disp::XwaylandAuth& x11,
                   bool gpu_enabled,
@@ -182,6 +182,9 @@ pid_t spawn_guest(const std::string& runtime,
         setenv("WLR_RENDERER", "pixman", 1);
         setenv("WLR_NO_HARDWARE_CURSORS", "1", 1);
         x11.set_guest_environment();
+        setenv("POCKETLINUX_SCALE", std::to_string(scale).c_str(), 1);
+        width = static_cast<int>(width / scale + 0.5);
+        height = static_cast<int>(height / scale + 0.5);
         setenv("POCKETLINUX_WIDTH", std::to_string(width).c_str(), 1);
         setenv("POCKETLINUX_HEIGHT", std::to_string(height).c_str(), 1);
         setenv("POCKETLINUX_DPI", std::to_string(dpi).c_str(), 1);
@@ -234,7 +237,7 @@ void usage() {
     fprintf(stderr,
             "Usage: pocketlinux-host --socket <name> --root <dir> --runtime <libpocketlinux.so>\n"
             "                        [--sound <libpntsound.so>] [--vulkan <libpntvk.so>] [--gpu <0|1>]\n"
-            "                        [--phone <dir>] [--size WxH] [--dpi N] [--dns ip,ip]\n"
+            "                        [--phone <dir>] [--size WxH] [--dpi N] [--plasma-scale 120ths] [--dns ip,ip]\n"
             "                        [--log <file>] [--desktop-language en|ru] [--terminal | --guest-cmd <prog> [args...]]\n");
 }
 
@@ -252,6 +255,7 @@ int main(int argc, char** argv) {
     std::string dns;
     std::string desktop_language;
     std::string log_path;
+    double scale = 1.0;
     int width = 1280, height = 720, dpi = 160;
     std::vector<std::string> guest_cmd;
 
@@ -268,6 +272,11 @@ int main(int argc, char** argv) {
         else if (a == "--phone" && i + 1 < argc) phone = argv[++i];
         else if (a == "--dns" && i + 1 < argc) dns = argv[++i];
         else if (a == "--log" && i + 1 < argc) log_path = argv[++i];
+        else if (a == "--plasma-scale" && i + 1 < argc) {
+            int units = atoi(argv[++i]);
+            if (units < 120 || units > 420) return 2;
+            scale = units / 120.0;
+        }
         else if (a == "--dpi" && i + 1 < argc) dpi = atoi(argv[++i]);
         else if (a == "--size" && i + 1 < argc) {
             int w = 0, h = 0;
@@ -361,7 +370,7 @@ int main(int argc, char** argv) {
     }
 
     plx_disp::LinkServer link;
-    plx_disp::WlServer wl(link, width, height, dpi);
+    plx_disp::WlServer wl(link, width, height, dpi, scale);
     plx_disp::XwaylandAuth x11;
     if (access((root + "/usr/bin/Xwayland").c_str(), X_OK) == 0 && !x11.start(root)) {
         perror("[host] could not prepare Xwayland authorization");
@@ -381,7 +390,7 @@ int main(int argc, char** argv) {
     cb.on_focus = [&]() { wl.on_focus(); };
     cb.on_spawn = [&](const std::string& cmd) {
         if (!cmd.empty()) {
-            spawn_guest(runtime, root, phone, log_path, dpi, width, height, shm_table_fd, x11, gpu_enabled, desktop_language, {"/bin/sh", "-c", cmd});
+            spawn_guest(runtime, root, phone, log_path, dpi, width, height, scale, shm_table_fd, x11, gpu_enabled, desktop_language, {"/bin/sh", "-c", cmd});
         }
     };
     cb.on_dns = [&](const std::string& dns_csv) {
@@ -409,7 +418,7 @@ int main(int argc, char** argv) {
         spawn_vulkan_daemon(vulkan_bin, vk_sock_path, gpu_enabled, vk_pid);
     }
 
-    pid_t guest_pid = spawn_guest(runtime, root, phone, log_path, dpi, width, height, shm_table_fd, x11, gpu_enabled, desktop_language, guest_cmd);
+    pid_t guest_pid = spawn_guest(runtime, root, phone, log_path, dpi, width, height, scale, shm_table_fd, x11, gpu_enabled, desktop_language, guest_cmd);
     if (guest_pid < 0) {
         if (vk_pid > 0) {
             kill(vk_pid, SIGTERM);

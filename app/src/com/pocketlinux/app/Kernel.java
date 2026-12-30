@@ -200,6 +200,8 @@ final class Kernel {
         } else {
             try {
                 if (Releases.PLASMA_ID.equals(ctx.getPackageName())) {
+                    cmd.add("--plasma-scale");
+                    cmd.add(String.valueOf(DesktopGeometry.plasmaScale(width, height, dpi)));
                     DesktopProfile.installPlasma(root().toPath(), ctx.getAssets()::open);
                 } else if (Releases.XFCE_ID.equals(ctx.getPackageName())) {
                     DesktopProfile.installXfce(root().toPath(), ctx.getAssets()::open);

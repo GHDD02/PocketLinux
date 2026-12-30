@@ -16,5 +16,7 @@ chmod 700 "$XDG_RUNTIME_DIR"
 dbus-uuidgen --ensure=/etc/machine-id
 cd "$HOME"
 exec dbus-run-session -- kwin_wayland --wayland-display "$WAYLAND_DISPLAY" \
+    --scale "${POCKETLINUX_SCALE:-1}" \
+    --inputmethod '/usr/bin/python3 -IS /run/pocket/plasma/input.py' \
     --width "${POCKETLINUX_WIDTH:-1170}" --height "${POCKETLINUX_HEIGHT:-540}" \
     --socket wayland-plasma --exit-with-session '/bin/sh /run/pocket/plasma/workspace'

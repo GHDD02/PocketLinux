@@ -38,8 +38,30 @@ PAGES = [
 ]
 
 
+def check_keyboard(work):
+    # Tap Firefox's location bar. A hardware key event cannot prove that
+    # Android actually opened the IME, so also check the input manager.
+    adb('shell', 'input', 'tap', '930', '248')
+    start = time.monotonic()
+    shown = False
+    while time.monotonic() - start < 6:
+        if b'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
+            shown = True
+            print('ANDROID_IME_SHOWN_MS', round((time.monotonic()-start)*1000), flush=True)
+            break
+        time.sleep(.15)
+    time.sleep(.8)
+    (work / 'keyboard.png').write_bytes(adb('exec-out', 'screencap', '-p'))
+    if shown:
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        time.sleep(1)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_ESCAPE')
+    return shown
+
+
 def run(work, package):
     passed = []
+    keyboard = False
     previous = None
     for name, url, expected in PAGES:
         frame = work / (name + '.png')
@@ -58,6 +80,9 @@ def run(work, package):
             if re.search(expected, body, re.I) and (name != 'search-sqlite' or 'sqlite' in body.lower()):
                 print('FIREFOX_SCREEN_PASS', name, body[:450], flush=True)
                 passed.append(name)
+                if name == 'site-debian':
+                    keyboard = check_keyboard(work)
+                    print('ANDROID_IME_TEST', keyboard, flush=True)
                 break
             if re.search('captcha|verify you are human|select all squares', body, re.I):
                 print('CHALLENGE', name, flush=True)
@@ -78,6 +103,7 @@ def run(work, package):
     assert 'site-debian' in passed and 'site-plasma' in passed
     assert len([n for n in passed if n.startswith('search-')]) >= 3
     print('PLASMA_ANDROID_LIVE_BROWSER_PASS')
+    assert keyboard, 'Tapping the Firefox address bar did not show an Android keyboard'
 
 
 if __name__ == '__main__':

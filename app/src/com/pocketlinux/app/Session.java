@@ -343,6 +343,12 @@ final class Session implements Link.Listener {
     }
 
     @Override
+    public void onEditor(boolean enabled) {
+        MainActivity d = desktop;
+        if (d != null) d.onEditor(enabled);
+    }
+
+    @Override
     public void onCaret(Rect caret, Rect window) {
         MainActivity d = desktop;
         if (d != null) d.onCaret(caret, window);

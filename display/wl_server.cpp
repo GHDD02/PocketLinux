@@ -13,6 +13,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cmath>
 
 #include "wl_wire.hpp"
 #include "xkb_keymap.hpp"
@@ -79,8 +80,8 @@ uint32_t WlServer::now_ms() {
     return static_cast<uint32_t>(ts.tv_sec * 1000ull + ts.tv_nsec / 1000000ull);
 }
 
-WlServer::WlServer(LinkServer& link, int width, int height, int dpi)
-    : link_(link), width_(width > 0 ? width : 1280), height_(height > 0 ? height : 720), dpi_(dpi > 0 ? dpi : 160) {}
+WlServer::WlServer(LinkServer& link, int width, int height, int dpi, double scale)
+    : link_(link), scale_(scale), width_(width > 0 ? width : 1280), height_(height > 0 ? height : 720), dpi_(dpi > 0 ? dpi : 160) {}
 
 WlServer::~WlServer() {
     stop();
@@ -334,8 +335,8 @@ void WlServer::send_configure(Client& c, uint32_t surface_id) {
     Surface& s = it->second;
     if (s.xdg_toplevel_id) {
         WlMsgOut tc(s.xdg_toplevel_id, 0);  // xdg_toplevel.configure
-        tc.i32(width_);
-        tc.i32(height_);
+        tc.i32(static_cast<int>(width_ / scale_ + 0.5));
+        tc.i32(static_cast<int>(height_ / scale_ + 0.5));
         uint32_t states[2] = {1u /* MAXIMIZED */, 4u /* ACTIVATED */};
         tc.array(states, sizeof(states));
         send_msg(c, tc);
@@ -353,8 +354,8 @@ void WlServer::send_enter_if_needed(Client& c, uint32_t surface_id) {
             WlMsgOut m(pid, 0);  // wl_pointer.enter
             m.u32(next_serial());
             m.u32(surface_id);
-            m.fixed_double(pointer_x_);
-            m.fixed_double(pointer_y_);
+            m.fixed_double(pointer_x_ / scale_);
+            m.fixed_double(pointer_y_ / scale_);
             send_msg(c, m);
             WlMsgOut fr(pid, 5);
             send_msg(c, fr);
@@ -451,7 +452,19 @@ void WlServer::blit_surface(Client& c, uint32_t surface_id, Surface& surf) {
         (surf.pending_damage.empty() && surf.pending_buf_damage.empty())) {
         rects.push_back({0, 0, buf.width, buf.height});
     } else {
-        rects.insert(rects.end(), surf.pending_damage.begin(), surf.pending_damage.end());
+        // KWin sends damage in logical surface coordinates. Round outwards,
+        // clipping before conversion (clients can invalidate up to INT_MAX).
+        for (const Rect& r : surf.pending_damage) {
+            if (r.w <= 0 || r.h <= 0) continue;
+            auto edge = [&](double value, int limit, bool upper) {
+                double px = std::clamp(value * scale_, 0.0, static_cast<double>(limit));
+                return static_cast<int>(upper ? std::ceil(px) : std::floor(px));
+            };
+            int x = edge(r.x, fb_w, false), y = edge(r.y, fb_h, false);
+            int right = edge(double(r.x) + r.w, fb_w, true);
+            int bottom = edge(double(r.y) + r.h, fb_h, true);
+            if (right > x && bottom > y) rects.push_back({x, y, right - x, bottom - y});
+        }
         rects.insert(rects.end(), surf.pending_buf_damage.begin(), surf.pending_buf_damage.end());
     }
     surf.last_w = buf.width;
@@ -482,7 +495,7 @@ void WlServer::blit_surface(Client& c, uint32_t surface_id, Surface& surf) {
         surf.presented = true;
         // wlroots can create its nested output at 1280x720 before handling
         // the first configure. Repeat the requested size once after mapping.
-        if (buf.width != width_ || buf.height != height_) send_configure(c, surface_id);
+        if (std::abs(buf.width - width_) > 1 || std::abs(buf.height - height_) > 1) send_configure(c, surface_id);
         c.active_toplevel_surface = surface_id;
         send_enter_if_needed(c, surface_id);
     }
@@ -1043,8 +1056,8 @@ void WlServer::on_pointer(int x, int y, int buttons, bool has_rel, int dx, int d
         for (uint32_t pid : c->pointer_ids) {
             WlMsgOut mot(pid, 2);  // wl_pointer.motion
             mot.u32(t);
-            mot.fixed_double(x);
-            mot.fixed_double(y);
+            mot.fixed_double(x / scale_);
+            mot.fixed_double(y / scale_);
             send_msg(*c, mot);
 
             if (has_rel) {
@@ -1052,10 +1065,10 @@ void WlServer::on_pointer(int x, int y, int buttons, bool has_rel, int dx, int d
                     WlMsgOut rm(rpid, 0);  // relative_motion
                     rm.u32(static_cast<uint32_t>(tus >> 32));
                     rm.u32(static_cast<uint32_t>(tus & 0xFFFFFFFFu));
-                    rm.fixed_double(dx);
-                    rm.fixed_double(dy);
-                    rm.fixed_double(dx);
-                    rm.fixed_double(dy);
+                    rm.fixed_double(dx / scale_);
+                    rm.fixed_double(dy / scale_);
+                    rm.fixed_double(dx / scale_);
+                    rm.fixed_double(dy / scale_);
                     send_msg(*c, rm);
                 }
             }

@@ -311,6 +311,8 @@ abstract class PanelActivity extends Activity implements Link.Listener {
 
     /** desktop pixels for the panel. */
     protected int[] desktopSize() {
+        if (Releases.PLASMA_ID.equals(getPackageName()))
+            return DesktopGeometry.pixels(panel.getWidth(), panel.getHeight());
         return DesktopGeometry.size(panel.getWidth(), panel.getHeight(), desktopDpi());
     }
 
@@ -617,6 +619,13 @@ abstract class PanelActivity extends Activity implements Link.Listener {
     public void onFrame(Bitmap frame) {
         PanelView p = panel;
         if (p != null) p.show(frame);
+    }
+
+    @Override
+    public void onEditor(boolean enabled) {
+        main.post(() -> {
+            if (panel != null) panel.setEditor(enabled);
+        });
     }
 
     @Override

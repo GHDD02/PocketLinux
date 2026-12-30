@@ -62,12 +62,13 @@ private:
     void close_client();
     void send_line(const std::string& line);
     void process_line(const std::string& line);
-    void process_control_line(const std::string& line);
+    void process_control_line(int fd, const std::string& line);
     void free_fb();
 
     int listen_fd_ = -1;
     int client_fd_ = -1;
     int ctrl_listen_fd_ = -1;
+    int editor_fd_ = -1;
     std::string ctrl_path_;
     std::vector<int> ctrl_clients_;
     std::string recv_buf_;

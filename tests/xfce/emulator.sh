@@ -12,6 +12,10 @@ adb shell dumpsys activity services "$id" | grep 'isForeground=true'
 guest grep the.desktop.is.seen files/pocketlinux.log
 guest ls "files/rootfs/run/pocket/$profile/session-ready"
 echo "${profile^^}"_AUTOSTART_PASS
+if [[ "$profile" == plasma ]]; then
+    guest grep "first.Wayland.frame.2340x1080" files/pocketlinux.log
+    guest grep "input.method.bound" files/pocketlinux.log
+fi
 for app in files term web firefox office; do
     if [[ "$app" == web && "$profile" == plasma ]]; then continue; fi
     guest touch "files/rootfs/tmp/show-$app"

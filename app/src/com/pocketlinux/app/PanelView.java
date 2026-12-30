@@ -66,6 +66,11 @@ final class PanelView extends View {
 
     /** Input is measured in the logical coordinates of the shared frame. */
     void attach(Link l) {
+        if (link != l) {
+            editorActive = false;
+            tapTime = 0;
+            removeCallbacks(matchKeyboard);
+        }
         link = l;
     }
 
@@ -87,12 +92,22 @@ final class PanelView extends View {
         postInvalidateOnAnimation();
     }
 
+    // KWin identifies editors but does not expose a global caret rectangle.
+    // Use the last tap as an anchor. Do not open the IME for programmatic focus.
+    private boolean editorActive;
+
+    void setEditor(boolean active) {
+        editorActive = active;
+        removeCallbacks(matchKeyboard);
+        postDelayed(matchKeyboard, active ? 25 : 120);
+    }
+
     void setCaret(Rect r, Rect window) {
         caret.set(r);
         caretWindow.set(window);
         invalidate();
         removeCallbacks(matchKeyboard);
-        postDelayed(matchKeyboard, 250);  // it goes and comes as the focus moves
+        postDelayed(matchKeyboard, 120);  // it goes and comes as the focus moves
     }
 
     @Override
@@ -141,6 +156,8 @@ final class PanelView extends View {
             if (!caret.isEmpty()) {
                 float below = top + (caret.bottom + 24) * scale - visibleBottom;
                 if (below > 0) top -= below;
+            } else if (editorActive && !caretAnchor.isEmpty()) {
+                top -= Math.max(0, top + caretAnchor.bottom * scale - visibleBottom);
             } else if (top + h > visibleBottom) {
                 top = Math.max(0, visibleBottom - h);
             }
@@ -422,7 +439,7 @@ final class PanelView extends View {
         tapTime = now;
         click(x, y, 1);
         removeCallbacks(matchKeyboard);
-        postDelayed(matchKeyboard, 250);
+        postDelayed(matchKeyboard, 120);
     }
 
     /** Fingers apart zoom, together they scroll, or move what is zoomed. */
@@ -591,7 +608,7 @@ final class PanelView extends View {
             tapX = e.getX();
             tapY = e.getY();
             tapTime = SystemClock.uptimeMillis();
-            postDelayed(matchKeyboard, 250);
+            postDelayed(matchKeyboard, 120);
         }
         return true;
     }
@@ -1051,7 +1068,7 @@ final class PanelView extends View {
         }
         tapTime = SystemClock.uptimeMillis();
         removeCallbacks(matchKeyboard);
-        postDelayed(matchKeyboard, 250);
+        postDelayed(matchKeyboard, 120);
     }
 
     private void virtualClick(int bit) {
@@ -1280,6 +1297,7 @@ final class PanelView extends View {
 
     // ---- Keyboard ----
 
+    private final Rect caretAnchor = new Rect();
     private boolean keyboardWanted, shownKeyboard;
     private int keyboardHeight;
 
@@ -1313,14 +1331,23 @@ final class PanelView extends View {
     private void matchKeyboard() {
         Configuration c = getResources().getConfiguration();
         if (c.keyboard == Configuration.KEYBOARD_QWERTY && c.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO) return;
-        if (caret.isEmpty()) {
+        if (!editorActive && caret.isEmpty()) {
+            caretAnchor.setEmpty();
             if (byItself && keyboardWanted) showKeyboard(false);
             byItself = false;
-        } else if (!keyboardWanted && SystemClock.uptimeMillis() - tapTime < 2500
-                && caretWindow.contains((int) toDesktopX(tapX), (int) toDesktopY(tapY))) {
-            byItself = true;
+        } else if (tapTime != 0 && SystemClock.uptimeMillis() - tapTime < 1300 && hasWindowFocus()
+                && (editorActive || caretWindow.contains((int) toDesktopX(tapX), (int) toDesktopY(tapY)))) {
+            if (editorActive) {
+                int x = (int) toDesktopX(tapX), y = (int) toDesktopY(tapY);
+                int margin = Math.round(dp(12));
+                caretAnchor.set(x, y - margin, x + 2, y + margin);
+                invalidate();
+            }
             tapTime = 0;
-            showKeyboard(true);
+            if (!keyboardWanted) {
+                byItself = true;
+                showKeyboard(true);
+            }
         }
     }
 
@@ -1336,7 +1363,7 @@ final class PanelView extends View {
         out.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
         out.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI
-                | EditorInfo.IME_ACTION_NONE;
+                | EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING | EditorInfo.IME_ACTION_NONE;
         return new BaseInputConnection(this, false) {
             // What the keyboard composes (pinyin, word suggestions) is drawn at the caret
             // and sent once the keyboard commits it.

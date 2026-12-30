@@ -80,6 +80,7 @@ public final class DesktopProfileTest {
         Files.writeString(runtime.resolve("workspace"), "old");
         DesktopProfile.installPlasma(plasma, assets);
         assert Files.readString(prefs).equals("personal");
+        assert Files.readString(runtime.resolve("input.py")).equals("plasma/input.py");
         assert Files.readString(runtime.resolve("workspace")).equals("plasma/workspace");
         assert Files.notExists(runtime.resolve("session-ready"));
         assert Files.notExists(plasma.resolve("root/.config/xfce4"));

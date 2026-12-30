@@ -17,6 +17,10 @@ image="system-images;android-36;google_apis;x86_64"
 export ANDROID_NDK_HOME="$SDK/ndk/29.0.14206865"
 sdkmanager "ndk;29.0.14206865" "platforms;android-36" "build-tools;35.0.0" "platform-tools" "emulator" "$image" > "$work/sdk.log"
 echo no | avdmanager create avd -n plx -k "$image" -d pixel_6
+if [[ "$profile" == plasma ]]; then
+  # The AVD represents a phone without an attached physical keyboard.
+  sed -i 's/^hw.keyboard *=.*/hw.keyboard=no/' "$HOME/.android/avd/plx.avd/config.ini"
+fi
 adb start-server
 emulator -avd plx -port 5564 -no-window -no-audio -no-snapshot -no-boot-anim \
   -gpu swiftshader_indirect -memory 3072 -cores 2 -partition-size 11000 >"$work/avd.log" 2>&1 &

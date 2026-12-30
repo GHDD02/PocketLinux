@@ -14,7 +14,7 @@ namespace plx_disp {
 
 class WlServer {
 public:
-    WlServer(LinkServer& link, int width, int height, int dpi);
+    WlServer(LinkServer& link, int width, int height, int dpi, double scale = 1.0);
     ~WlServer();
 
     bool start(const std::string& socket_path);
@@ -174,6 +174,8 @@ private:
     LinkServer& link_;
     std::string sock_path_;
     int listen_fd_ = -1;
+    // Android pixels per logical unit of KWin's nested output.
+    const double scale_;
     int width_ = 1280;
     int height_ = 720;
     int dpi_ = 160;

@@ -131,6 +131,7 @@ void LinkServer::stop() {
     close_client();
     for (int fd : ctrl_clients_) close(fd);
     ctrl_clients_.clear();
+    editor_fd_ = -1;
     ctrl_bufs_.clear();
     if (ctrl_listen_fd_ >= 0) {
         close(ctrl_listen_fd_);
@@ -206,6 +207,7 @@ void LinkServer::accept_client() {
     shell_sent_ = false;
     fprintf(stderr, "[host] Android Link client connected\n");
     send_fb_header();
+    if (editor_fd_ >= 0) send_line("j 1\n");
     if (fb_w_ > 0 && fb_h_ > 0) {
         send_damage(0, 0, fb_w_, fb_h_);
     }
@@ -237,10 +239,14 @@ void LinkServer::handle_control_io(int fd) {
                 std::string line = it->second.substr(0, pos);
                 it->second.erase(0, pos + 1);
                 if (!line.empty() && line.back() == '\r') line.pop_back();
-                process_control_line(line);
+                process_control_line(fd, line);
             }
         } else if (n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
             close(fd);
+            if (editor_fd_ == fd) {
+                editor_fd_ = -1;
+                send_line("j 0\n");
+            }
             ctrl_clients_.erase(std::remove(ctrl_clients_.begin(), ctrl_clients_.end(), fd), ctrl_clients_.end());
             ctrl_bufs_.erase(it);
             return;
@@ -250,7 +256,13 @@ void LinkServer::handle_control_io(int fd) {
     }
 }
 
-void LinkServer::process_control_line(const std::string& line) {
+void LinkServer::process_control_line(int fd, const std::string& line) {
+    // j carries only text-input focus. Drop stale focus if the helper exits.
+    if (line == "editor 1" || line == "editor 0") {
+        editor_fd_ = line.back() == '1' ? fd : -1;
+        send_line(editor_fd_ >= 0 ? "j 1\n" : "j 0\n");
+        return;
+    }
     if (line.rfind("open ", 0) == 0 && line.size() > 5) {
         send_hand_over("open", line.substr(5));
     } else if (line == "sound") {

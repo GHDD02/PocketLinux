@@ -16,6 +16,12 @@ public final class DesktopGeometryTest {
         check(1280, 720, 288, 711, 400);
         check(0, 0, 96, 0, 0);
         check(800, 360, 192, 800, 360);
+        assert Arrays.equals(DesktopGeometry.pixels(2340, 1080), new int[]{2340, 1080});
+        assert Arrays.equals(DesktopGeometry.pixels(5120, 2880), new int[]{4096, 2304});
+        assert DesktopGeometry.plasmaScale(2340, 1080, 192) == 240;
+        assert DesktopGeometry.plasmaScale(1080, 2340, 168) == 210;
+        assert DesktopGeometry.plasmaScale(1280, 720, 192) == 216;
+        assert DesktopGeometry.plasmaScale(800, 360, 192) == 120;
         int[] phone = DesktopGeometry.size(2340, 1080, 192);
         System.out.println("DesktopGeometryTest PASS bytes per full frame " +
                 (2340*1080*4) + " -> " + (phone[0]*phone[1]*4));

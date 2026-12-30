@@ -35,11 +35,13 @@ def run(build, root, runtime, output, profile=Path("xfce")):
            if l.startswith('nameserver ')]
     host = subprocess.Popen([
         build / 'pocketlinux_host', '--root', root, '--runtime', runtime, '--socket', name,
-        '--size', '1170x540', '--dpi', '192', '--gpu', '0', '--desktop-language', 'ru',
+        *(['--size', '2340x1080', '--plasma-scale', '240'] if plasma else ['--size', '1170x540']),
+        '--dpi', '192', '--gpu', '0', '--desktop-language', 'ru',
         '--dns', ','.join(dns)
     ], stdin=subprocess.PIPE)
     frame, buf, fds = None, bytearray(), []
     with socket.socket(socket.AF_UNIX) as link:
+        editors = []
         def pump(seconds):
             nonlocal frame
             until = time.monotonic() + seconds
@@ -51,6 +53,8 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                 if lines is None or host.poll() is not None:
                     raise RuntimeError('Desktop session exited')
                 for line in lines:
+                    if line.startswith('j '):
+                        editors.append(int(line.split()[1]))
                     if line.startswith('f '):
                         w, h, stride, offset = map(int, line.split()[1:])
                         if frame:
@@ -74,7 +78,7 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                     break
                 except (ConnectionRefusedError, FileNotFoundError):
                     time.sleep(0.1)
-            link.sendall(b'z 1170 540\n')
+            link.sendall(b'z 2340 1080\n' if plasma else b'z 1170 540\n')
             for _ in range(90):
                 if ready.is_file() and (adapter / 'session-ready').is_file():
                     break
@@ -89,7 +93,7 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                     continue
                 if plasma and app == 'files':
                     # Use the real first launcher in the floating, eight-icon dock.
-                    link.sendall(b'm 368 505 0\nm 368 505 1\nm 368 505 0\nm 945 210 0\n')
+                    link.sendall(b'm 736 1010 0\nm 736 1010 1\nm 736 1010 0\nm 945 210 0\n')
                 (tmp / ('show-' + app)).touch()
                 if app == 'firefox' and plasma:
                     sys.path.insert(0, str(here.parent / 'plasma'))
@@ -111,7 +115,11 @@ def run(build, root, runtime, output, profile=Path("xfce")):
             assert (tmp / 'term-ready').is_file()
             if not plasma:
                 assert (tmp / 'https-ready').is_file(), 'HTTPS failed'
-            assert background.size == (1170, 540) and background.convert('L').histogram()[0] < 210600
+            assert background.size == ((2340, 1080) if plasma else (1170, 540))
+            assert background.convert('L').histogram()[0] < background.width * background.height // 3
+            if plasma:
+                print('PLASMA_EDITOR_EVENTS', editors, flush=True)
+                assert 1 in editors and 0 in editors, 'Expected editable field focus and blur from KWin'
             print('PLASMA_ARM64_DESKTOP_PASS' if plasma else 'XFCE_ARM64_PANEL_THUNAR_TERMINAL_WEB_OFFICE_PASS', flush=True)
         finally:
             if frame:

@@ -35,6 +35,8 @@ final class Link {
         default void onFrame(Bitmap frame) { }
 
         /** Where the caret is, and the window it is in; empty when there is none. */
+        default void onEditor(boolean enabled) { }
+
         default void onCaret(Rect caret, Rect window) { }
 
         /** Whether a finger that moves drags what is at this place, or scrolls. */
@@ -254,6 +256,9 @@ final class Link {
                 copy(v[0], v[1], v[2], v[3]);
                 break;
             }
+            case 'j':
+                listener.onEditor(line.equals("j 1"));
+                break;
             case 'i': {
                 int[] v = numbers(line);
                 listener.onCaret(new Rect(v[0], v[1], v[0] + v[2], v[1] + v[3]),
