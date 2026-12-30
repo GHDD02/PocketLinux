@@ -6,7 +6,7 @@ Debian programs share the Android permissions of PocketLinux. The Android app sa
 
 Granting all-files access makes shared phone files available to guest programs through `/mnt/phone`. These programs can change or delete files there. Keep separate backups before reinstalling the system or testing software.
 
-The Xfce installer verifies the image against the size and SHA-256 pinned inside the signed APK. The Labwc installer compares automatic downloads with SHA-256 checksums from the same GitHub release. This detects damaged downloads. A checksum on the same server does not independently authenticate the publisher. Android also checks the signing identity when replacing an installed APK. Use the separate test package with disposable data for development.
+The Xfce and Plasma installers verify each image against the size and SHA-256 pinned inside the signed APK. The Labwc installer compares automatic downloads with SHA-256 checksums from the same GitHub release. This detects damaged downloads. A checksum on the same server does not independently authenticate the publisher. Android also checks the signing identity when replacing an installed APK. Use the separate test package with disposable data for development.
 
 ## Browsers in the Debian desktop
 

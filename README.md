@@ -4,6 +4,26 @@ PocketLinux runs an ARM64 Debian 13 (Trixie) userspace on the Android Linux kern
 
 This development branch starts from [PocketLinux v0.4.0](https://github.com/GHDD02/PocketLinux/releases/tag/v0.4.0). Changes here apply to builds from this branch. Existing release APKs retain their original installer and update behavior.
 
+## KDE Plasma on Debian 13
+
+[Download the Plasma ARM64 APK](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc1/PocketLinux-Plasma-arm64.apk) · [Release and package list](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc1)
+
+Use an ARM64 phone with Android 10 or later and 6 GB free in internal storage. Install **PocketLinux Plasma**, open it and tap **Установить Debian 13**. The first run downloads a 1.18 GB archive, verifies its size and SHA-256, extracts the system and opens Plasma. Downloads can resume after a connection loss. Later launches use the existing installation. This preview uses a test certificate and its own app ID `com.pocketlinux.app.plasma`. It can coexist with Xfce. Uninstalling it removes its Debian files.
+
+PocketLinux assembles the image from [Debian's signed repositories](desktop/plasma/sources.list). The [package list](desktop/plasma/packages) includes Plasma 6.3.6 from Trixie, KWin, Dolphin, Konsole, Kate, Firefox ESR, LibreOffice, Gwenview, Okular, Git, Python and build tools. Use `apt update` before installing more packages.
+
+KWin runs as a Wayland client of the Android display bridge. The [session](desktop/plasma/defaults/session) starts the Plasma shell and KDE services on a private D-Bus session. On first start a [Plasma script](desktop/plasma/defaults/layout.js) sets up the top bar and floating task manager with eight pinned applications. Use Plasma's edit mode to customize the panels. The [Solstice wallpaper](artwork/solstice.svg) is included in the APK. Subsequent launches keep your settings.
+
+This edition uses software rendering and the phone's kernel. Xwayland is disabled in this session because Android rejected its socket operations in testing. Applications must support Wayland. Features requiring a system login manager, systemd as PID 1 or direct control of hardware are limited. Debian root is local to the app. Read the [browser and file access limitations](SECURITY.md) before use.
+
+Build with `POCKETLINUX_APP_ID=com.pocketlinux.app.plasma ./scripts/build_apk.sh` after configuring the Android SDK, NDK and signing keystore. To recreate the wallpaper, run `inkscape artwork/solstice.svg --export-filename=desktop/plasma/defaults/solstice.png`.
+
+On a development branch, push with `[plasma-image]` to build an ARM64 image. Use `[plasma-check]` on a subsequent push to check the latest image for the branch. Adding `[plasma-release]` selects the public APK and checks its pinned image through the real Java downloader. Use `[plasma-test]` for the one-tap Android 16 emulator test. The emulator uses a disposable x86_64 Debian build with the same package list. The ARM64 job runs the Android runtime on Linux. Neither measures performance on a physical phone.
+
+The [Firefox check](tests/plasma/live_browser.py) opens the Debian and KDE websites, enters queries through real search forms and reads the content of matching results on at least two domains. A challenge page or an echoed search term does not count. The [Android test](tests/plasma/android_browser.py) types live URLs in Firefox. If the expected page does not appear, it opens the same URL in a new tab. It checks the page body below the address bar using OCR. See the [Android 16 screenshots](docs/plasma/android16) and the [20-start test run](https://github.com/GHDD02/PocketLinux/actions/runs/52651707622). Firefox automation is confined to the disposable test environment. The installed APK has no browser automation or local test page.
+
+[ARM64 test screenshots](docs/plasma/arm64) show the [desktop](docs/plasma/arm64/desktop.png), [Dolphin](docs/plasma/arm64/files.png), [DuckDuckGo](docs/plasma/arm64/search-web.png), [Yahoo](docs/plasma/arm64/search-yahoo.png) and the [Python article opened from the search results](docs/plasma/arm64/article-pathlib.png). The striped address bar is Firefox's indicator that the test controls the browser.
+
 ## Debian 13 Xfce on Android
 
 **PocketLinux Xfce** (`com.pocketlinux.app.xfce`) has its own private data directory. It can coexist with PocketLinux and PocketLinux Test. Removing the app deletes its private Debian files.

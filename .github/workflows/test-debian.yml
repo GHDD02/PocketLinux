@@ -199,12 +199,37 @@ jobs:
         with:
           name: android-runtime
           path: build/ndk
+      - name: Select the last image built on this branch
+        if: "!contains(github.event.head_commit.message, '[plasma-release]')"
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=plasma-arm64" | \
+            jq -r --arg branch "$GITHUB_REF_NAME" '[.artifacts[] | select(.expired==false and .workflow_run.head_repository_id==.workflow_run.repository_id and .workflow_run.head_branch==$branch)][0].workflow_run.id')
+          if [[ "$run" == null ]]; then exit 0; fi
+          [[ "$run" =~ ^[0-9]+$ ]]
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v4
+        if: steps.source.outputs.run != ''
         with:
           name: plasma-arm64
           github-token: ${{ github.token }}
-          run-id: 52571305175
+          run-id: ${{ steps.source.outputs.run }}
           path: build/plasma
+      - name: Download the published image through the APK's installer when no CI image is selected
+        if: steps.source.outputs.run == ''
+        run: |
+          base=https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc1
+          mkdir -p build/plasma build/installer
+          apk="$base/PocketLinux-Plasma-arm64.apk"
+          curl -fsSL --retry 3 "$apk" -o build/plasma/PocketLinux-Plasma-arm64.apk
+          for file in manifest.json packages.tsv; do
+            curl -fsSL --retry 3 "$base/$file" -o "build/plasma/$file"
+          done
+          echo '383acc30037a21a929d44fd7bc7d4733e5b45fc60ce3500752d2a4156d63e8b9  build/plasma/PocketLinux-Plasma-arm64.apk' | sha256sum -c
+          javac --release 17 -sourcepath app/src -d build/installer tests/xfce/FetchRelease.java
+          java -cp build/installer com.pocketlinux.app.FetchRelease build/plasma "$base" plasma
       - name: Run stock KDE Plasma and its applications through the Android runtime
         run: |
           sudo apt-get update -qq
