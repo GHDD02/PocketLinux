@@ -141,7 +141,7 @@ for run in range(1, 4):
     if version != 'rc3':
         # The desktop has its own layer. gfxinfo only measures the Android UI above it.
         log = adb('logcat', '-d', '-t', '4000').decode(errors='replace')
-        swaps = [row for row in log.splitlines() if 'GLES_PRESENT' in row]
+        swaps = [row for row in log.splitlines() if 'GLES_PRESENT' in row or 'GLES_SOFTWARE' in row]
         print('PLX_GL', run, swaps[-1] if swaps else 'No surface log', flush=True)
         if 'GLES presentation failed' in log:
             print([row for row in log.splitlines() if 'GLES presentation failed' in row][-2:])

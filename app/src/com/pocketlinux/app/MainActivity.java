@@ -687,13 +687,15 @@ public final class MainActivity extends PanelActivity {
 
         TextView gpu = new TextView(dlgCtx);
         CheckBox displayGpu = new CheckBox(dlgCtx);
+        boolean initialGpu = plasma && panel.output.requested();
         if (plasma) {
             displayGpu.setText(R.string.display_gles);
-            displayGpu.setChecked(getSharedPreferences("app", MODE_PRIVATE).getBoolean(DesktopSurface.KEY, true));
+            displayGpu.setChecked(initialGpu);
             root.addView(displayGpu, blp);
             DesktopSurface output = panel.output;
             String name = output.renderer();
             String mode = name != null ? name : getString(output.failed() ? R.string.display_gles_failed : R.string.display_bitmap);
+            if (output.software() != null) mode = getString(R.string.display_gles_software, output.software());
             android.graphics.Bitmap image = session.link() == null ? null : session.link().frame();
             String geometry = image == null ? "" : "\n" + image.getWidth() + "×" + image.getHeight()
                     + " → " + panel.getWidth() + "×" + panel.getHeight();
@@ -711,7 +713,6 @@ public final class MainActivity extends PanelActivity {
                     boolean smooth = smoothBox.isChecked();
                     if (plasma) {
                         getSharedPreferences("app", MODE_PRIVATE).edit()
-                                .putBoolean(DesktopSurface.KEY, displayGpu.isChecked())
                                 .putBoolean("plasma_native_pixels", nativeBox.isChecked())
                                 .putBoolean("auto_keyboard", keyboardBox.isChecked()).apply();
                     }
@@ -727,7 +728,11 @@ public final class MainActivity extends PanelActivity {
                     Older.theme(MainActivity.this, mode);
                     if (panel != null) {
                         panel.setSmoothWhenZoomed(smooth);
-                        if (plasma) panel.output.enable(displayGpu.isChecked());
+                        if (plasma && displayGpu.isChecked() != initialGpu) {
+                            getSharedPreferences("app", MODE_PRIVATE).edit()
+                                    .putBoolean(DesktopSurface.KEY, displayGpu.isChecked()).apply();
+                            panel.output.enable(displayGpu.isChecked(), true);
+                        }
                     }
                     turn();
                     if (panel != null) keepClear(panel.getRootWindowInsets());

@@ -17,7 +17,7 @@ def adb(*args):
 
 grid = bytes.fromhex('112233 eecc55') * 1170 + bytes.fromhex('1122dd 88aa99') * 1170
 expected = Image.frombytes('RGB', (2340, 1080), grid * 540)
-for step in ('initial', 'patch', 'bitmap', 'again', 'resume'):
+for step in ('initial', 'patch', 'bitmap', 'automatic', 'again', 'resume'):
     if step == 'patch':
         expected.paste((59, 162, 70), (973, 510, 1282, 581))
         expected.putpixel((2243, 1024), (171, 205, 239))
@@ -38,6 +38,9 @@ for step in ('initial', 'patch', 'bitmap', 'again', 'resume'):
             break
     else:
         raise AssertionError((step, screen.size, None if screen.size != expected.size else diff.getbbox()))
+    if step == 'automatic':
+        logs = adb('logcat', '-d').decode(errors='replace')
+        assert 'GLES_SOFTWARE' in logs and 'GLES_PRESENT' not in logs, step
     if step in ('initial', 'again', 'resume'):
         logs = adb('logcat', '-d').decode(errors='replace')
         assert 'GLES_PRESENT ' in logs and 'GLES presentation failed' not in logs, step

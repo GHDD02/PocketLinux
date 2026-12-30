@@ -40,6 +40,7 @@
     <string name="display_native_about">Makes text and icons sharper. If the phone runs hot or feels slow, turn this off and restart Debian.</string>
     <string name="auto_keyboard">Open the keyboard when tapping a text field</string>
     <string name="display_gles">GPU display via OpenGL ES 3</string>
+    <string name="display_gles_software">Using bitmap display because %1$s renders OpenGL ES in software.</string>
     <string name="display_bitmap">Bitmap display</string>
     <string name="display_gles_failed">OpenGL ES unavailable. Using the bitmap display.</string>
     <string name="display_plasma_cpu">KDE uses KWin software rendering.</string>

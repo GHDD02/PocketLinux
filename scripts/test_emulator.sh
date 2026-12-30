@@ -197,9 +197,9 @@ if [[ "$profile" != labwc ]]; then
     grep -q GLES_PIXELS_PASS "$work/frame.log"
     adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off
     python3 -Bu tests/plasma/profile.py "$id" "$work" rc4 | tee "$work/rc4-profile.log"
-    adb logcat -d -t 8000 | grep -E 'GLES_PRESENT|GLES presentation failed' | tail -15 > "$work/gles.log"
+    adb logcat -d -t 8000 | grep -E 'GLES_PRESENT|GLES_SOFTWARE|GLES presentation failed' | tail -15 > "$work/gles.log"
     cat "$work/gles.log"
-    grep -q 'GLES_PRESENT .*frame=2340x1080 viewport=2340x1080' "$work/gles.log"
+    grep -q 'GLES_SOFTWARE .*using bitmap' "$work/gles.log"
     ! grep -q 'presentation failed' "$work/gles.log" || exit 1
     echo PLASMA_RC3_OFFLINE_UPGRADE_PASS
   elif [[ "${PLX_PROFILE:-false}" == true && "$profile" == plasma ]]; then

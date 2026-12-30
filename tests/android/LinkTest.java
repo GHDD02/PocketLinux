@@ -18,6 +18,11 @@ public final class LinkTest implements Link.Listener {
         assert Link.parseDamage("d" + " 0 0 1 1".repeat(33), regions) == 0;
         for (String invalid : new String[]{"d -1 0 1 1", "d 0 1 2", "d 0 1 2 4294967296", "d  1 2 3 4"})
             assert Link.parseDamage(invalid, regions) == 0;
+        for (String driver : new String[]{null, "", "SwiftShader", "ANGLE (Google SwiftShader Device)",
+                "llvmpipe (LLVM 17)", "softpipe", "Mesa Lavapipe", "Software Rasterizer"})
+            assert DisplayDriver.software(driver);
+        for (String driver : new String[]{"Adreno (TM) 740", "Mali-G715", "ANGLE (Qualcomm, Adreno)", "Xclipse 940"})
+            assert !DisplayDriver.software(driver);
         DisplayDamage pending = new DisplayDamage();
         int[] out = new int[256];
         pending.add(new int[]{3, 5, 1, 2, 3, 5, 1, 2}, 8);

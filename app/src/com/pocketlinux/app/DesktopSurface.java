@@ -21,7 +21,12 @@ final class DesktopSurface extends SurfaceView implements SurfaceHolder.Callback
     private Link link;
     private Worker worker;
     private String device;
-    private boolean failed;
+    private boolean failed, force;
+    private String software;
+
+    String software() { return software; }
+
+    boolean requested() { return getVisibility() == VISIBLE; }
 
     DesktopSurface(Context context, PanelView panel) {
         super(context);
@@ -38,8 +43,10 @@ final class DesktopSurface extends SurfaceView implements SurfaceHolder.Callback
         if (link != null && worker != null && device != null) link.presentTo(worker);
     }
 
-    void enable(boolean on) {
+    void enable(boolean on, boolean explicit) {
         if (!on) stop();
+        force = explicit;
+        software = null;
         failed = false;
         setVisibility(on ? VISIBLE : GONE);
     }
@@ -126,6 +133,13 @@ final class DesktopSurface extends SurfaceView implements SurfaceHolder.Callback
                     gl.open(surface, sw, sh);
                     post(() -> {
                         if (this != worker || cancelled) return;
+                        if (!force && DisplayDriver.software(gl.renderer)) {
+                            software = gl.renderer;
+                            Log.i(Kernel.TAG, "GLES_SOFTWARE " + software + " using bitmap");
+                            stop();
+                            setVisibility(GONE);
+                            return;
+                        }
                         device = gl.renderer;
                         if (link != null) link.presentTo(this);
                     });

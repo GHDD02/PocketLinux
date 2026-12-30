@@ -35,6 +35,7 @@ public final class ScreenActivity extends Activity implements Link.Listener {
         root.setBackgroundColor(Color.BLACK);
         panel = new PanelView(this);
         root.addView(panel.createOutput(), new FrameLayout.LayoutParams(-1, -1));
+        panel.output.enable(true, true);
         root.addView(panel, new FrameLayout.LayoutParams(-1, -1));
         setContentView(root);
         Older.hideBars(getWindow());
@@ -89,9 +90,11 @@ public final class ScreenActivity extends Activity implements Link.Listener {
                 socket.getOutputStream().write("d 973 510 309 71 2243 1024 1 1\n".getBytes(StandardCharsets.US_ASCII));
             } catch (IOException e) { throw new IllegalStateException(e); }
         } else if ("bitmap".equals(phase)) {
-            panel.output.enable(false);
+            panel.output.enable(false, true);
+        } else if ("automatic".equals(phase)) {
+            panel.output.enable(true, false);
         } else if ("again".equals(phase)) {
-            panel.output.enable(true);
+            panel.output.enable(true, true);
         }
         Log.i(Kernel.TAG, "SCREEN_TEST " + phase);
     }

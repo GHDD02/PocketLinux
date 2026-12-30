@@ -386,7 +386,8 @@ abstract class PanelActivity extends Activity implements Link.Listener {
         panel.setSmoothWhenZoomed(savedSmoothZoom());
         if (Releases.PLASMA_ID.equals(getPackageName())) {
             DesktopSurface output = panel.createOutput();
-            output.enable(getSharedPreferences("app", MODE_PRIVATE).getBoolean(DesktopSurface.KEY, true));
+            android.content.SharedPreferences prefs = getSharedPreferences("app", MODE_PRIVATE);
+            output.enable(prefs.getBoolean(DesktopSurface.KEY, true), prefs.contains(DesktopSurface.KEY));
             frame.addView(output, new FrameLayout.LayoutParams(-1, -1));
         }
         frame.addView(panel, new FrameLayout.LayoutParams(-1, -1));
