@@ -6,11 +6,11 @@ This development branch starts from [PocketLinux v0.4.0](https://github.com/GHDD
 
 ## KDE Plasma on Debian 13
 
-[Download the Plasma ARM64 APK](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc2/PocketLinux-Plasma-arm64.apk) · [RC2 release notes](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc2)
+[Download the Plasma ARM64 APK](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc3/PocketLinux-Plasma-arm64.apk) · [RC3 release notes](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc3)
 
 Use an ARM64 phone with Android 10 or later and 6 GB free in internal storage. Install **PocketLinux Plasma**, open it and tap **Установить Debian 13**. The first run downloads a 1.18 GB archive, verifies its size and SHA-256, extracts the system and opens Plasma. Downloads can resume after a connection loss. Later launches use the existing installation. This preview uses a test certificate and its own app ID `com.pocketlinux.app.plasma`. It can coexist with Xfce. Uninstalling it removes its Debian files.
 
-To upgrade from Plasma RC1, save your work and install the new APK over RC1. Android keeps the same private data directory. Both APKs pin the [same image and package list](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc1). Uninstalling first deletes your home directory.
+To upgrade from Plasma RC1 or RC2, save your work and install RC3 over the existing app. Android keeps the same private data directory. All three builds pin the [same image and package list](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc1). Uninstalling first deletes your home directory.
 
 In the side menu, **Display** controls native resolution and the automatic keyboard. Both default to on. On a 2340×1080 display at 200%, KWin renders a 2340×1080 frame with a 1170×540 logical layout. The Android view copies changed pixels directly into its bitmap. On slower devices you can disable native resolution and restart Debian for a smaller framebuffer. Choose the display scale in the Android panel so that touch input and KWin use the same coordinates.
 
@@ -24,7 +24,31 @@ This edition uses software rendering and the phone's kernel. Xwayland is disable
 
 Build with `POCKETLINUX_APP_ID=com.pocketlinux.app.plasma ./scripts/build_apk.sh` after configuring the Android SDK, NDK and signing keystore. To recreate the wallpaper, run `inkscape artwork/solstice.svg --export-filename=desktop/plasma/defaults/solstice.png`.
 
-On a development branch, push with `[plasma-image]` to build an ARM64 image. Use `[plasma-check]` on a subsequent push to check the latest image for the branch. Adding `[plasma-release]` selects the public APK and checks its pinned image through the real Java downloader. Use `[plasma-test]` for the one-tap Android 16 emulator test. Add `[plasma-upgrade]` to install RC1 first and upgrade with the image server stopped. Add `[plasma-fractional]` to `[plasma-check]` to exercise the ARM64 compositor at 175%. The emulator uses a disposable x86_64 Debian build with the same package list. The ARM64 job runs the Android runtime on Linux. Neither measures performance on a physical phone.
+On a development branch, push with `[plasma-image]` to build an ARM64 image. Use `[plasma-check]` on a subsequent push to check the latest image for the branch. Adding `[plasma-release]` selects the public APK and checks its pinned image through the real Java downloader. Use `[plasma-test]` for the one-tap Android 16 emulator test. Add `[plasma-upgrade]` to install RC1 first and upgrade with the image server stopped. For a comparison with RC2, combine `[plasma-test]` and `[plasma-compare]` instead of the RC1 upgrade. Use `[plasma-profile]` with `[plasma-test]` for a single build. Add `[plasma-soak]` to `[plasma-check]` for 36 background and restore cycles with a live terminal. Add `[plasma-fractional]` to `[plasma-check]` to exercise the ARM64 compositor at 175%. The emulator uses a disposable x86_64 Debian build with the same package list. The ARM64 job runs the Android runtime on Linux. Neither measures performance on a physical phone.
+
+### RC3 performance and stability
+
+The display service now handles Android's hidden-window signal. While the window is hidden it keeps the newest pixels, releases Wayland buffers and paces frame callbacks to at most four per second. It sends one full snapshot on return at the same resolution. Android can still stop background processes. Save open documents before closing or upgrading the app.
+
+On a visible desktop, the service sends all changed rectangles for one commit together and skips copying unchanged large scanlines. The display resolution and KDE software renderer are unchanged. Plasma startup now waits for KWin and Plasma on D-Bus, checks for a usable desktop and leaves a customized layout alone. Both services get up to 90 seconds to respond. Crash reporting only reads the last 8 KiB of the session log.
+
+[Android 16 comparison](https://github.com/GHDD02/PocketLinux/actions/runs/52709784810) on one x86_64 Pixel 6 emulator at 2340×1080 with two virtual CPUs, 4 GB RAM and SwiftShader. The [test](tests/plasma/profile.py) installs RC2 first and upgrades to RC3 with the Debian download server stopped.
+
+| Measurement | RC2 | RC3 |
+| --- | ---: | ---: |
+| Five cold starts, median time to the Plasma probe | 6.585 s | 5.372 s |
+| Idle CPU, 8 s | 0.6% | 0.9% |
+| CPU during terminal scrolling | 75.7% | 78.8% |
+| CPU with the terminal hidden, 12 s | 31.1% | 15.4% |
+| Android frame time during scrolling, p50 | 48 ms | 44 ms |
+| Android frame time during scrolling, p95 | 89 ms | 73 ms |
+| Android frames flagged as janky | 85.6% | 87.7% |
+
+CPU usage is relative to one core and covers processes present at both sample boundaries. Active results are medians of three ten-second runs, including the median of each Android percentile. The startup probe checks the panels and desktop entries and polls once per second. These are short sequential measurements. Active CPU and the fraction of delayed frames increased. Full PSS was unavailable for one process in each sample. The emulator cannot establish battery life, thermal behavior or physical phone performance.
+
+The emulator checked the saved file after upgrading and the visible terminal counter against the guest's output after returning. It completed a 20-start series, opened LibreOffice and checked two websites and four searches in Firefox. [After returning](docs/plasma/rc3/rc3-resumed.png) · [Firefox results](docs/plasma/rc3/search-web.png) · [Writer](docs/plasma/rc3/office.png)
+
+On ARM64 at 200%, [RC2](https://github.com/GHDD02/PocketLinux/actions/runs/52705453382) sent 731 display messages in six seconds of terminal scrolling. [RC3](https://github.com/GHDD02/PocketLinux/actions/runs/52709977610) sent 181. The changed regions sent in five hidden seconds fell from 604 to zero. The [175% test](tests/plasma/soak.py) completed [36 restores and 737 consecutive disk checkpoints](https://github.com/GHDD02/PocketLinux/actions/runs/52709784810) in 370 seconds. The display host alone held 18,516 KiB RSS and 19 file descriptors at all six samples. [First restore](docs/plasma/rc3/soak-1.png) · [Last restore](docs/plasma/rc3/soak-36.png)
 
 ### RC2 checks
 
