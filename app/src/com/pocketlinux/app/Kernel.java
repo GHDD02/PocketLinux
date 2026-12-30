@@ -302,8 +302,7 @@ final class Kernel {
     /** The kernel's last words, when it could not go on. */
     private String lastLine() {
         try {
-            String[] lines = new String(Files.readAllBytes(log().toPath()), java.nio.charset.StandardCharsets.UTF_8).trim().split("\n");
-            String last = Report.plain(lines[lines.length - 1]);
+            String last = Report.plain(LogTail.lastLine(log()));
             return last.substring(0, Math.min(last.length(), 200));
         } catch (IOException e) {
             return "?";

@@ -6,12 +6,13 @@ evaluate() {
     gdbus call --session --timeout 8 --dest org.kde.plasmashell --object-path /PlasmaShell \
         --method org.kde.PlasmaShell.evaluateScript "$1"
 }
+# Subscribe to bus ownership instead of repeatedly spawning three clients
+# and sleeping a full second after every miss. Keep checking the real desktop:
+# plasmashell can own its name before it has created the panels.
+gdbus wait --session --timeout 45 org.kde.KWin
+gdbus wait --session --timeout 45 org.kde.plasmashell
 for i in $(seq 1 90); do
-    if gdbus call --session --timeout 2 --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
-            --method org.freedesktop.DBus.GetNameOwner org.kde.KWin >/dev/null 2>&1 &&
-       gdbus call --session --timeout 2 --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus \
-            --method org.freedesktop.DBus.GetNameOwner org.kde.plasmashell >/dev/null 2>&1 &&
-       evaluate 'if (desktops().length > 0) print("DESKTOP_READY")' | grep -q DESKTOP_READY; then
+    if evaluate 'if (desktops().length > 0) print("DESKTOP_READY")' | grep -q DESKTOP_READY; then
         if [ -f "$pending" ]; then
             result=$(evaluate "$(cat layout.js)")
             echo "[plasma] layout $result"
@@ -21,7 +22,7 @@ for i in $(seq 1 90); do
         touch session-ready
         exit 0
     fi
-    sleep 1
+    if [ "$i" -lt 10 ]; then sleep .15; else sleep 1; fi
 done
 echo "[plasma] Desktop readiness timed out" >&2
 exit 1
