@@ -90,7 +90,7 @@ class Browser:
         raise AssertionError((expected, last))
 
 
-def exercise(port, pause, capture):
+def exercise(port, pause, capture, type_text):
     browser = Browser(port, pause)
     try:
         for label, url, domain, phrase in [
@@ -100,6 +100,20 @@ def exercise(port, pause, capture):
             browser.call('Navigate', url=url)
             browser.verify(domain, 'body', phrase)
             capture('site-' + label)
+
+        # Exercise the same UTF-8 message used by the Android input connection.
+        # Inspect the real field before submission, without a synthetic web page.
+        browser.call('Navigate', url='https://docs.python.org/3/search.html')
+        entry = browser.find('input[name=q]')
+        browser.call('ElementClick', id=entry)
+        pause(1)
+        type_text('Linux Привет 13')
+        pause(1)
+        capture('typing')
+        value = browser.call('GetElementProperty', id=entry, name='value')
+        print('PLASMA_TYPED_VALUE', repr(value), flush=True)
+        assert value == 'Linux Привет 13', 'Keyboard input lost text or case'
+        print('PLASMA_UTF8_INPUT_PASS', flush=True)
 
         # Type into the actual search boxes, submit with Return and require
         # a match in the results, not just the echoed query or page title.

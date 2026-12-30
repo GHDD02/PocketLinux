@@ -238,6 +238,8 @@ jobs:
           javac --release 17 -sourcepath app/src -d build/installer tests/xfce/FetchRelease.java
           java -cp build/installer com.pocketlinux.app.FetchRelease build/plasma "$base" plasma
       - name: Run stock KDE Plasma and its applications through the Android runtime
+        env:
+          PLX_PLASMA_SCALE: ${{ contains(github.event.head_commit.message, '[plasma-fractional]') && '210' || '240' }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y cmake ninja-build zlib1g-dev python3-pil

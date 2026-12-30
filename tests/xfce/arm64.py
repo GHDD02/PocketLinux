@@ -33,9 +33,15 @@ def run(build, root, runtime, output, profile=Path("xfce")):
     name = f'plx-xfce-{os.getpid()}'
     dns = [l.split()[1] for l in Path('/etc/resolv.conf').read_text().splitlines()
            if l.startswith('nameserver ')]
+    # Keep a 1170x540 logical desktop at each density. The pointer travels
+    # in physical pixels, just like PanelView's production input.
+    scale = int(os.getenv('PLX_PLASMA_SCALE', '240')) if plasma else 120
+    def pixels(value):
+        return (value * scale + 60) // 120
+    width, height = pixels(1170), pixels(540)
     host = subprocess.Popen([
         build / 'pocketlinux_host', '--root', root, '--runtime', runtime, '--socket', name,
-        *(['--size', '2340x1080', '--plasma-scale', '240'] if plasma else ['--size', '1170x540']),
+        '--size', f'{width}x{height}', *(['--plasma-scale', str(scale)] if plasma else []),
         '--dpi', '192', '--gpu', '0', '--desktop-language', 'ru',
         '--dns', ','.join(dns)
     ], stdin=subprocess.PIPE)
@@ -78,7 +84,7 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                     break
                 except (ConnectionRefusedError, FileNotFoundError):
                     time.sleep(0.1)
-            link.sendall(b'z 2340 1080\n' if plasma else b'z 1170 540\n')
+            link.sendall(f'z {width} {height}\n'.encode())
             for _ in range(90):
                 if ready.is_file() and (adapter / 'session-ready').is_file():
                     break
@@ -93,12 +99,14 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                     continue
                 if plasma and app == 'files':
                     # Use the real first launcher in the floating, eight-icon dock.
-                    link.sendall(b'm 736 1010 0\nm 736 1010 1\nm 736 1010 0\nm 945 210 0\n')
+                    for button in (0, 1, 0):
+                        link.sendall(f'm {pixels(368)} {pixels(505)} {button}\n'.encode())
+                    link.sendall(f'm {pixels(945)} {pixels(210)} 0\n'.encode())
                 (tmp / ('show-' + app)).touch()
                 if app == 'firefox' and plasma:
                     sys.path.insert(0, str(here.parent / 'plasma'))
                     from live_browser import exercise
-                    exercise(2828, pump, capture)
+                    exercise(2828, pump, capture, lambda text: link.sendall(f't {text}\n'.encode()))
                 else:
                     pump(10 if app in ('web', 'office') else 5)
                 current = capture(app)
@@ -115,7 +123,7 @@ def run(build, root, runtime, output, profile=Path("xfce")):
             assert (tmp / 'term-ready').is_file()
             if not plasma:
                 assert (tmp / 'https-ready').is_file(), 'HTTPS failed'
-            assert background.size == ((2340, 1080) if plasma else (1170, 540))
+            assert background.size == (width, height)
             assert background.convert('L').histogram()[0] < background.width * background.height // 3
             if plasma:
                 print('PLASMA_EDITOR_EVENTS', editors, flush=True)
