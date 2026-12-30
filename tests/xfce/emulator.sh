@@ -27,6 +27,7 @@ if [[ "$profile" == plasma ]]; then
     if [[ "${PLX_VIDEO_TEST:-false}" == true ]]; then source tests/gpu/playback.sh; fi
     if [[ "${PLX_GRAPHICS_LAB:-false}" == true ]]; then source tests/gpu/fallback.sh; fi
     if [[ "${PLX_GEARS_TEST:-false}" == true ]]; then source tests/gpu/gears.sh; exit 0; fi
+    if [[ "${PLX_SETTINGS_TEST:-false}" == true ]]; then python3 tests/gpu/settings.py "$work"; exit 0; fi
 fi
 for app in files term web firefox office; do
     if [[ "$app" == web && "$profile" == plasma ]]; then continue; fi

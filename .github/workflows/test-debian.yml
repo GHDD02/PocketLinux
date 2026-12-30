@@ -118,6 +118,7 @@ jobs:
         env:
           PLX_GRAPHICS_LAB: ${{ contains(github.event.head_commit.message, '[plasma-gpu]') || contains(github.event.head_commit.message, '[plasma-lab]') }}
           PLX_GEARS_TEST: ${{ contains(github.event.head_commit.message, '[plasma-gears]') }}
+          PLX_SETTINGS_TEST: ${{ contains(github.event.head_commit.message, '[plasma-settings]') }}
           PLX_ANGLE_TEST: ${{ contains(github.event.head_commit.message, '[plasma-angle]') }}
           PLX_GPU_TEST: ${{ contains(github.event.head_commit.message, '[plasma-gpu]') }}
           PLX_VIDEO_TEST: ${{ contains(github.event.head_commit.message, '[plasma-video]') }}

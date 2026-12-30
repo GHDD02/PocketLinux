@@ -2,7 +2,11 @@
 python3 tests/xfce/serve.py "$work/root.tar.zst" >"$work/http.log" 2>&1 &
 image_server=$!
 adb reverse tcp:17891 tcp:17891
-adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off
+if [[ "${PLX_SETTINGS_TEST:-false}" == true ]]; then
+    adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity"
+else
+    adb shell am start -W -n "$id/com.pocketlinux.app.MainActivity" --es gpu off
+fi
 sleep 5
 # A cold AVD can display the system's own ANR dialog during boot.
 # Only wait for Android System UI. Never dismiss an app crash or app ANR.
