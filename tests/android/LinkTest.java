@@ -10,6 +10,14 @@ public final class LinkTest implements Link.Listener {
     @Override public void onRecording() { mic++; }
 
     public static void main(String[] args) {
+        int[] regions = new int[128];
+        assert Link.parseDamage("d 0 0 4096 1", regions) == 4;
+        assert Link.parseDamage("d 2 3 4 5 6 7 8 9", regions) == 8;
+        assert regions[0] == 2 && regions[4] == 6 && regions[7] == 9;
+        assert Link.parseDamage("d" + " 0 0 1 1".repeat(32), regions) == 128;
+        assert Link.parseDamage("d" + " 0 0 1 1".repeat(33), regions) == 0;
+        for (String invalid : new String[]{"d -1 0 1 1", "d 0 1 2", "d 0 1 2 4294967296", "d  1 2 3 4"})
+            assert Link.parseDamage(invalid, regions) == 0;
         LinkTest listener = new LinkTest();
         Link link = new Link("unused", 0, 2340, 1080, listener, new SessionRun());
         link.take("h");

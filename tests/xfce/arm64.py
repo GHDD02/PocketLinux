@@ -48,7 +48,7 @@ def run(build, root, runtime, output, profile=Path("xfce")):
     frame, buf, fds = None, bytearray(), []
     with socket.socket(socket.AF_UNIX) as link:
         editors = []
-        damage = []
+        damage, messages = [], []
         def pump(seconds):
             nonlocal frame
             until = time.monotonic() + seconds
@@ -61,9 +61,13 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                     raise RuntimeError('Desktop session exited')
                 for line in lines:
                     if line.startswith('d '):
-                        x, y, w, h = map(int, line.split()[1:])
-                        assert 0 <= x < x + w <= width and 0 <= y < y + h <= height
-                        damage.append(w * h)
+                        coords = list(map(int, line.split()[1:]))
+                        assert 0 < len(coords) <= 128 and len(coords) % 4 == 0
+                        messages.append(len(coords) // 4)
+                        for i in range(0, len(coords), 4):
+                            x, y, w, h = coords[i:i + 4]
+                            assert 0 <= x < x + w <= width and 0 <= y < y + h <= height
+                            damage.append(w * h)
                     if line.startswith('j '):
                         editors.append(int(line.split()[1]))
                     if line.startswith('f '):
@@ -114,9 +118,10 @@ def run(build, root, runtime, output, profile=Path("xfce")):
                 assert (tmp / 'animated').is_file()
                 pump(2)
                 damage.clear()
+                messages.clear()
                 pump(6)
                 capture('scroll')
-                print('PLX_FOREGROUND', 'regions', len(damage), 'megapixels', sum(damage) // 1000000,
+                print('PLX_FOREGROUND', 'messages', len(messages), 'regions', len(damage), 'megapixels', sum(damage) // 1000000,
                       'full', damage.count(width * height), flush=True)
                 assert damage, 'No visible terminal updates'
                 link.sendall(b'z 0 0\n')

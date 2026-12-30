@@ -211,7 +211,7 @@ void LinkServer::accept_client() {
     if (editor_fd_ >= 0) send_line("j 1\n");
     // Only a reconnect needs a snapshot. A new framebuffer is empty.
     if (shell_ready_) {
-        send_damage(0, 0, fb_w_, fb_h_);
+        send_snapshot();
         shell_sent_ = true;
         send_line("h\n");
     }
@@ -423,16 +423,24 @@ void LinkServer::send_fb_header() {
     fb_sent_to_client_ = true;
 }
 
-void LinkServer::send_damage(int x, int y, int w, int h) {
-    if (client_fd_ < 0 || !fb_sent_to_client_) return;
-    if (x < 0) { w += x; x = 0; }
-    if (y < 0) { h += y; y = 0; }
-    if (x + w > fb_w_) w = fb_w_ - x;
-    if (y + h > fb_h_) h = fb_h_ - y;
-    if (w <= 0 || h <= 0) return;
-    char msg[128];
-    snprintf(msg, sizeof(msg), "d %d %d %d %d\n", x, y, w, h);
-    send_line(msg);
+void LinkServer::send_snapshot() {
+    Damage full;
+    full.add({0, 0, fb_w_, fb_h_});
+    send_damage(full);
+}
+
+void LinkServer::send_damage(const Damage& damage) {
+    if (client_fd_ < 0 || !fb_sent_to_client_ || !damage.size()) return;
+    std::string message("d");
+    message.reserve(2 + damage.size() * 20);
+    for (const auto& region : damage) {
+        char part[64];
+        snprintf(part, sizeof(part), " %d %d %d %d", region.left, region.top,
+                 region.right - region.left, region.bottom - region.top);
+        message += part;
+    }
+    message += '\n';
+    send_line(message);
 }
 
 void LinkServer::send_shell_ready() {

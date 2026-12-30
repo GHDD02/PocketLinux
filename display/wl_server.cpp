@@ -450,11 +450,15 @@ void WlServer::blit_surface(Client& c, uint32_t surface_id, Surface& surf) {
     int fb_stride = link_.fb_stride();
     if (!dst || fb_w <= 0 || fb_h <= 0) return;
 
-    // Collect damage regions (default to full buffer if none specified or dimensions changed).
-    std::vector<Rect> rects;
-    if (!surf.presented || buf.width != surf.last_w || buf.height != surf.last_h ||
-        (surf.pending_damage.empty() && surf.pending_buf_damage.empty())) {
-        rects.push_back({0, 0, buf.width, buf.height});
+    Damage changes;
+    const bool first = !surf.presented || buf.width != surf.last_w || buf.height != surf.last_h;
+    auto copy = [&](Rect r) {
+        changes.copy(dst, fb_stride, pool.data + buf.offset, buf.stride,
+                     std::min(buf.width, fb_w), std::min(buf.height, fb_h),
+                     r.x, r.y, r.w, r.h, first);
+    };
+    if (first || (surf.pending_damage.empty() && surf.pending_buf_damage.empty())) {
+        copy({0, 0, buf.width, buf.height});
     } else {
         // KWin sends damage in logical surface coordinates. Round outwards,
         // clipping before conversion (clients can invalidate up to INT_MAX).
@@ -467,28 +471,13 @@ void WlServer::blit_surface(Client& c, uint32_t surface_id, Surface& surf) {
             int x = edge(r.x, fb_w, false), y = edge(r.y, fb_h, false);
             int right = edge(double(r.x) + r.w, fb_w, true);
             int bottom = edge(double(r.y) + r.h, fb_h, true);
-            if (right > x && bottom > y) rects.push_back({x, y, right - x, bottom - y});
+            if (right > x && bottom > y) copy({x, y, right - x, bottom - y});
         }
-        rects.insert(rects.end(), surf.pending_buf_damage.begin(), surf.pending_buf_damage.end());
+        for (const Rect& r : surf.pending_buf_damage) copy(r);
     }
     surf.last_w = buf.width;
     surf.last_h = buf.height;
-
-    const uint8_t* src_base = pool.data + buf.offset;
-    for (const Rect& r : rects) {
-        int x0 = std::max(0, r.x);
-        int y0 = std::max(0, r.y);
-        int x1 = std::min(r.x + r.w, std::min(buf.width, fb_w));
-        int y1 = std::min(r.y + r.h, std::min(buf.height, fb_h));
-        if (x1 <= x0 || y1 <= y0) continue;
-        size_t row_bytes = static_cast<size_t>(x1 - x0) * 4;
-        for (int y = y0; y < y1; ++y) {
-            memcpy(dst + static_cast<size_t>(y) * fb_stride + static_cast<size_t>(x0) * 4,
-                   src_base + static_cast<size_t>(y) * buf.stride + static_cast<size_t>(x0) * 4,
-                   row_bytes);
-        }
-        if (!hidden_) link_.send_damage(x0, y0, x1 - x0, y1 - y0);
-    }
+    if (!hidden_) link_.send_damage(changes);
 
     // Release buffer immediately after copy into memfd so client can reuse it right away.
     WlMsgOut rel(surf.attached_buf, 0);  // wl_buffer.release
@@ -1029,7 +1018,7 @@ void WlServer::on_resize(int w, int h) {
     hidden_ = false;
     if ((w == width_ && h == height_) || !link_.ensure_fb(w, h)) {
         // Even a static final frame committed while hidden must become visible.
-        if (restoring && first_frame_presented_) link_.send_damage(0, 0, width_, height_);
+        if (restoring && first_frame_presented_) link_.send_snapshot();
         return;
     }
     width_ = w;

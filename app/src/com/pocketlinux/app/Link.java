@@ -255,11 +255,9 @@ final class Link {
             return;
         }
         switch (line.charAt(0)) {
-            case 'd': {
-                int[] v = numbers(line);
-                copy(v[0], v[1], v[2], v[3]);
+            case 'd':
+                copy(parseDamage(line, damage));
                 break;
-            }
             case 'j':
                 editor = line.equals("j 1");
                 listener.onEditor(editor);
@@ -365,34 +363,65 @@ final class Link {
         }
     }
 
-    /** Copies a part of the shared frame into the bitmap. The view draws under the same lock. */
-    private void copy(int x, int y, int w, int h) {
-        if (shared == null || frame == null || x < 0 || y < 0 || w <= 0 || h <= 0 ||
-                w > frame.getWidth() - x || h > frame.getHeight() - y || w > stride - x ||
-                (long)(y + h - 1) * stride + x + w > shared.capacity()) return;
-        synchronized (frame) {
-            // Before the first visible frame, retain the colour check used by
-            // startup. The bounded fallback also works if JNI is unavailable.
-            if (!content || !FrameCopy.available || !FrameCopy.blit(frame, shared, stride, x, y, w, h)) {
-                int rows = Math.min(h, Math.max(1, 65536 / w));
-                if (row.length < rows * w) row = new int[rows * w];
-                for (int j = 0; j < h; j += rows) {
-                    int lines = Math.min(rows, h - j);
-                    if (stride == w) {
-                        shared.position((y + j) * stride);
-                        shared.get(row, 0, lines * w);
-                    } else {
-                        for (int k = 0; k < lines; k++) {
-                            shared.position((y + j + k) * stride + x);
-                            shared.get(row, k * w, w);
-                        }
-                    }
-                    frame.setPixels(row, 0, w, x, y + j, w, lines);
-                    checkContent(row, lines * w);
-                }
+    // One line per committed frame. Keep the four-integer single-region form
+    // and avoid allocating an array and a String per coordinate on every frame.
+    private final int[] damage = new int[32 * 4];
+
+    static int parseDamage(String line, int[] dest) {
+        if (!line.startsWith("d ")) return 0;
+        int n = 0, value = -1;
+        for (int i = 2; i <= line.length(); ++i) {
+            char c = i == line.length() ? ' ' : line.charAt(i);
+            if (c == ' ') {
+                if (value < 0 || n >= dest.length) return 0;
+                dest[n++] = value;
+                value = -1;
+            } else {
+                if (c < '0' || c > '9') return 0;
+                value = Math.max(0, value) * 10 + c - '0';
+                if (value > 4096) return 0;
             }
         }
-        listener.onFrame(frame);
+        return n % 4 == 0 ? n : 0;
+    }
+
+    private void copy(int count) {
+        Bitmap target = frame;
+        if (count == 0 || shared == null || target == null) return;
+        for (int i = 0; i < count; i += 4) {
+            int x = damage[i], y = damage[i + 1], w = damage[i + 2], h = damage[i + 3];
+            if (w == 0 || h == 0 || w > target.getWidth() - x || h > target.getHeight() - y ||
+                    w > stride - x || (long)(y + h - 1) * stride + x + w > shared.capacity()) return;
+        }
+        synchronized (target) {
+            for (int i = 0; i < count; i += 4) {
+                copyRegion(damage[i], damage[i + 1], damage[i + 2], damage[i + 3]);
+            }
+        }
+        listener.onFrame(target);
+    }
+
+    private void copyRegion(int x, int y, int w, int h) {
+        // Before the first visible frame, retain the colour check used by
+        // startup. The bounded fallback also works if JNI is unavailable.
+        if (!content || !FrameCopy.available || !FrameCopy.blit(frame, shared, stride, x, y, w, h)) {
+            int rows = Math.min(h, Math.max(1, 65536 / w));
+            if (row.length < rows * w) row = new int[rows * w];
+            for (int j = 0; j < h; j += rows) {
+                int lines = Math.min(rows, h - j);
+                if (stride == w) {
+                    shared.position((y + j) * stride);
+                    shared.get(row, 0, lines * w);
+                } else {
+                    for (int k = 0; k < lines; k++) {
+                        shared.position((y + j + k) * stride + x);
+                        shared.get(row, k * w, w);
+                    }
+                }
+                frame.setPixels(row, 0, w, x, y + j, w, lines);
+                checkContent(row, lines * w);
+            }
+        }
     }
 
     void pointer(int x, int y, int buttons) {

@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include "damage.hpp"
+
 #include <functional>
 #include <string>
 #include <vector>
@@ -49,7 +51,8 @@ public:
     int fb_stride() const { return fb_stride_; }
 
     void send_fb_header();
-    void send_damage(int x, int y, int w, int h);
+    void send_damage(const Damage& damage);
+    void send_snapshot();
     void send_shell_ready();
     void send_cursor_shape(int idc);
     void send_cursor_clip(int l, int t, int r, int b);

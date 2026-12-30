@@ -12,6 +12,8 @@ RFS="$WORK/rootfs"
 
 cmake -S "$ROOT" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$BUILD"
+g++ -std=c++17 -Wall -O2 -I"$ROOT/display" "$ROOT/tests/stage2/test_damage.cpp" -o "$BUILD/test_damage"
+"$BUILD/test_damage"
 
 rm -rf "$WORK"
 mkdir -p "$WORK/src/bin" "$WORK/src/etc" "$WORK/out_zst" "$WORK/out_gz" "$RFS"/{bin,lib,lib64,tmp,dev/shm,proc,sys,etc,run/user/0,run/pocket,tests}

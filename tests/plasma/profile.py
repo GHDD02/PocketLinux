@@ -85,7 +85,10 @@ def cold_start():
 
 
 wait_for(probe+'plasma-ready')
-guest('sh', '-c', '"echo work saved before restart > ' + root + 'root/persistence-check && sync"')
+if version == 'rc3':
+    assert guest('cat', root+'root/persistence-check') == 'work saved before restart'
+else:
+    guest('sh', '-c', '"echo work saved before restart > ' + root + 'root/persistence-check && sync"')
 starts = [cold_start() for _ in range(5)]
 print('PLX_START_MEDIAN_MS', version, statistics.median(starts), flush=True)
 time.sleep(5)
