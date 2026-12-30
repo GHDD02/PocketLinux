@@ -26,9 +26,13 @@ def run(build, root, runtime, output, profile=Path("xfce")):
         (tmp / 'test-dock').touch()
         probe = adapter / 'input.py'
         probe.write_text(probe.read_text()
-                         .replace('if obj == 1 and opcode == 0:', 'print("FOCUS_EVENT", obj, opcode, size, file=sys.stderr)\n            if obj == 1 and opcode == 0:')
-                         .replace('if not packet:', 'print("FOCUS_PACKET", len(packet), context, generation, serial, file=sys.stderr)\n            if not packet:')
-                         .replace('request(display, context, 1, payload)', 'print("FOCUS_COMMIT", len(payload), file=sys.stderr)\n        request(display, context, 1, payload)'))
+                         .replace('request(display, context, 1, payload)', """if body.startswith(b'Test'):
+            request(display, context, 2, payload + struct.pack('=II', 1, 0))
+            import time
+            time.sleep(.04)
+        request(display, context, 1, payload)"""))
+        test_script = tmp / 'probe'
+        test_script.write_text(test_script.read_text().replace('firefox-esr --marionette https://www.debian.org/ &', 'MOZ_LOG=IMEHandler:4,sync WAYLAND_DEBUG=client firefox-esr --marionette https://www.debian.org/ 2>/tmp/input-gtk.log &'))
         script = adapter / 'workspace'
         script.write_text(script.read_text().replace('exec plasmashell', '/bin/sh /tmp/probe &\nexec plasmashell'))
     else:
@@ -148,6 +152,10 @@ def run(build, root, runtime, output, profile=Path("xfce")):
             except subprocess.TimeoutExpired:
                 host.kill()
                 host.wait()
+            if (tmp / 'input-gtk.log').is_file():
+                messages = (tmp / 'input-gtk.log').read_text(errors='replace').splitlines()
+                for msg in [s for s in messages if 'commit_string(' in s or 'OnCommitCompositionNative' in s or 'DispatchCompositionCommitEvent' in s][:30]:
+                    print("IME_TEST", msg[:280])
             if (tmp / 'probe.log').is_file():
                 print((tmp / 'probe.log').read_text(errors='replace')[-5600:])
 

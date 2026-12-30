@@ -107,7 +107,7 @@ def exercise(port, pause, capture, type_text):
         entry = browser.find('input[name=q]')
         browser.call('ElementClick', id=entry)
         pause(1)
-        for chunk in ('Linux ', 'Привет 13'):
+        for chunk in ('Linux ', 'П', 'Test1', 'Test2', 'X'):
             type_text(chunk)
             pause(1)
             print('FOCUS_VALUE', repr(browser.call('GetElementProperty', id=entry, name='value')), flush=True)
