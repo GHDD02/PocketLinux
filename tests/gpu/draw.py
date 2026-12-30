@@ -44,8 +44,11 @@ def draw():
         display, attrib, c.byref(config), 1, c.byref(count)) and count.value, "choose config")
     surface = checked(api(egl, "eglCreatePbufferSurface", ptr, ptr, ptr, ptr)(
         display, config, ints(0x3057, n, 0x3056, n, 0x3038)), "surface")
-    ctx = checked(api(egl, "eglCreateContext", ptr, ptr, ptr, ptr, ptr)(
-        display, config, None, ints(0x3098, 3, 0x3038)), "ES3 context")
+    create = api(egl, "eglCreateContext", ptr, ptr, ptr, ptr, ptr)
+    ctx = create(display, config, None, ints(0x3098, 3, 0x3038))
+    if not ctx:
+        print("DEBIAN_ES3_UNAVAILABLE", hex(egl.eglGetError()), flush=True)
+        ctx = checked(create(display, config, None, ints(0x3098, 2, 0x3038)), "ES2 context")
     checked(api(egl, "eglMakeCurrent", u32, ptr, ptr, ptr, ptr)(display, surface, surface, ctx), "current")
     name = api(gl, "glGetString", text, u32)
     renderer = name(0x1F01).decode()
@@ -55,24 +58,32 @@ def draw():
     if os.getenv("GALLIUM_DRIVER") == "zink" and "zink" not in renderer.lower():
         raise RuntimeError("Mesa did not select Zink")
     program = gl.glCreateProgram()
-    gl.glAttachShader(program, shader(0x8B31, b"""#version 300 es
-void main() {
-    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-    gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
-}"""))
-    gl.glAttachShader(program, shader(0x8B30, b"""#version 300 es
+    # ES 2 compatible shaders also work on higher versions. Query the actual
+    # context above and never force a version unsupported by the driver.
+    gl.glAttachShader(program, shader(0x8B31, b"""
+attribute vec2 point;
+void main() { gl_Position = vec4(point, 0.0, 1.0); }
+"""))
+    gl.glAttachShader(program, shader(0x8B30, b"""
 precision highp float;
 uniform int phase;
-out vec4 color;
 void main() {
-    ivec2 p = ivec2(gl_FragCoord.xy);
-    color = vec4(float((p.x ^ phase) & 1),float(p.y & 1),float(phase & 1),1.0);
+    vec2 p = floor(gl_FragCoord.xy);
+    gl_FragColor = vec4(mod(p.x+float(phase),2.0),mod(p.y,2.0),mod(float(phase),2.0),1.0);
 }"""))
+    gl.glBindAttribLocation(program, 0, b"point")
     gl.glLinkProgram(program)
     ok = i32()
     gl.glGetProgramiv(program, 0x8B82, c.byref(ok))
     checked(ok.value, "link")
     gl.glUseProgram(program)
+    vertices = (c.c_float * 6)(-1, -1, 3, -1, -1, 3)
+    vbo = u32()
+    gl.glGenBuffers(1, c.byref(vbo))
+    gl.glBindBuffer(0x8892, vbo)
+    api(gl, "glBufferData", None, u32, c.c_ssize_t, ptr, u32)(0x8892, c.sizeof(vertices), vertices, 0x88E4)
+    gl.glVertexAttribPointer(0, 2, 0x1406, 0, 0, None)
+    gl.glEnableVertexAttribArray(0)
     gl.glViewport(0, 0, n, n)
     phase = api(gl, "glGetUniformLocation", i32, u32, text)(program, b"phase")
     if phase < 0:
