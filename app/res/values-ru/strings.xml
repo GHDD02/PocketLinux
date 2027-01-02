@@ -162,4 +162,13 @@
     <string name="graphics_sw">Программный</string>
     <string name="graphics_failed">Проверка не пройдена</string>
     <string name="graphics_ok">Пиксели совпали</string>
+    <string name="laptop">Ноутбук Linux</string>
+    <string name="laptop_help">Подключайте только свой компьютер. Он увидит рабочий стол Debian и сможет управлять им. Для USB сначала запустите клиент на ноутбуке. Для ADB разрешите отладку по USB, нажмите здесь ADB и запустите клиент. Отладка даёт компьютеру дополнительные права в Android.</string>
+    <string name="laptop_adb">ADB</string>
+    <string name="laptop_usb">USB</string>
+    <string name="laptop_wait">Ожидание PocketLinux Desktop…</string>
+    <string name="laptop_active">Debian подключён к Linux. Запрошено %1$d × %2$d. Нажмите Ctrl + Alt + G на ноутбуке для выхода из захвата. Оставьте приложение открытым.</string>
+    <string name="laptop_stop">Отключить</string>
+    <string name="laptop_no_usb">Сначала запустите PocketLinux Desktop в режиме USB на ноутбуке, затем повторите попытку.</string>
+    <string name="laptop_lost">Связь с ноутбуком прервана.</string>
 </resources>

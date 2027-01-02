@@ -165,4 +165,13 @@
     <string name="graphics_sw">Software</string>
     <string name="graphics_failed">Test failed</string>
     <string name="graphics_ok">Pixels verified</string>
+    <string name="laptop">Linux laptop</string>
+    <string name="laptop_help">Only connect a trusted computer. It can view and control Debian. Start the USB client on Linux before choosing USB. For ADB, authorize the laptop, choose ADB here and then run the client. USB debugging gives the computer additional access to Android.</string>
+    <string name="laptop_adb">ADB</string>
+    <string name="laptop_usb">USB</string>
+    <string name="laptop_wait">Waiting for PocketLinux Desktop…</string>
+    <string name="laptop_active">Debian is connected to Linux. Requested size %1$d × %2$d. Press Ctrl + Alt + G on the laptop to release input. Keep this app in front.</string>
+    <string name="laptop_stop">Disconnect</string>
+    <string name="laptop_no_usb">Start PocketLinux Desktop in USB mode on the laptop, then try again.</string>
+    <string name="laptop_lost">The laptop connection ended.</string>
 </resources>

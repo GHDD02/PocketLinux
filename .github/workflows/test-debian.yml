@@ -114,8 +114,17 @@ jobs:
         run: |
           python3 -m pip install --user meson==1.7.2
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Build and test the Rust desktop viewer
+        if: contains(github.event.head_commit.message, '[plasma-desktop]')
+        run: |
+          sudo apt-get install -y --no-install-recommends libusb-1.0-0-dev libsdl2-dev xvfb xauth xdotool openbox imagemagick
+          cd clients/linux
+          cargo fmt --check
+          cargo test --locked
+          cargo build --release --locked
       - name: Test Android service and desktop
         env:
+          PLX_LAPTOP_TEST: ${{ contains(github.event.head_commit.message, '[plasma-desktop]') }}
           PLX_GRAPHICS_LAB: ${{ contains(github.event.head_commit.message, '[plasma-gpu]') || contains(github.event.head_commit.message, '[plasma-lab]') }}
           PLX_GEARS_TEST: ${{ contains(github.event.head_commit.message, '[plasma-gears]') }}
           PLX_SETTINGS_TEST: ${{ contains(github.event.head_commit.message, '[plasma-settings]') }}
@@ -135,6 +144,7 @@ jobs:
           path: |
             ${{ runner.temp }}/plx-emulator/*.png
             ${{ runner.temp }}/plx-emulator/xfce-debug.txt
+            ${{ runner.temp }}/plx-emulator/laptop.log
             ${{ runner.temp }}/plx-emulator/browser.log
             ${{ runner.temp }}/plx-emulator/gles.log
             ${{ runner.temp }}/plx-emulator/virpipe.log

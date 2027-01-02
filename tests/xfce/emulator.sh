@@ -24,6 +24,10 @@ if [[ "$profile" == plasma ]]; then
         exit 1
     fi
     echo PLASMA_NO_KEYBOARD_ON_DESKTOP_PASS
+    if [[ "${PLX_LAPTOP_TEST:-false}" == true ]]; then
+        timeout 130 xvfb-run -a -s '-screen 0 1280x720x24' bash tests/plasma/laptop.sh "$id" "$work"
+        exit 0
+    fi
     if [[ "${PLX_VIDEO_TEST:-false}" == true ]]; then source tests/gpu/playback.sh; fi
     if [[ "${PLX_GRAPHICS_LAB:-false}" == true ]]; then source tests/gpu/fallback.sh; fi
     if [[ "${PLX_GEARS_TEST:-false}" == true ]]; then source tests/gpu/gears.sh; exit 0; fi

@@ -39,6 +39,32 @@ import java.util.List;
 /** The Debian desktop, and before there is one, its setup. */
 public final class MainActivity extends PanelActivity {
     private Setup setup;
+    private Laptop laptop;
+
+    private void showLaptop() {
+        if (!seen || link() == null || laptop != null) return;
+        new AlertDialog.Builder(this).setTitle(R.string.laptop)
+                .setMessage(R.string.laptop_help)
+                .setPositiveButton(R.string.laptop_usb, (dialog, which) -> connectLaptop(false))
+                .setNeutralButton(R.string.laptop_adb, (dialog, which) -> connectLaptop(true))
+                .setNegativeButton(R.string.cancel, null).show();
+    }
+
+    private void connectLaptop(boolean adb) {
+        if (!seen || link() == null || laptop != null) return;
+        laptop = new Laptop(this, link());
+        laptop.begin(adb);
+    }
+
+    void laptopEnded() {
+        laptop = null;
+        onSize();
+    }
+
+    @Override protected void onStop() {
+        if (laptop != null) laptop.stop();
+        super.onStop();
+    }
     private volatile StartView start;  // over everything while the app starts
     private volatile boolean seen;       // the desktop, since the session was started
 
@@ -255,6 +281,8 @@ public final class MainActivity extends PanelActivity {
         barButton(R.string.bar_keyboard, () -> panel.toggleKeyboard());
         addAwakeButton();
         barButton(R.string.bar_display, this::showDisplaySettings);
+        if (Releases.PLASMA_ID.equals(getPackageName()) && session.kernel.virglBinary().canExecute())
+            barButton(R.string.laptop, this::showLaptop);
         barButton(R.string.bar_mouse, this::toggleMouseMode);
         addDockButton();
         addCaptureButton();
@@ -290,6 +318,7 @@ public final class MainActivity extends PanelActivity {
     @Override
     protected void onSize() {
         if (panel == null) return;
+        if (laptop != null && laptop.overrideSize()) return;
         int[] size = isShown() ? desktopSize() : new int[] {0, 0};
         session.showDesktop(size[0], size[1], edge());
     }

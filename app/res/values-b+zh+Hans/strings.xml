@@ -131,4 +131,13 @@
     <string name="update_save">更新将结束当前会话。请先保存工作。</string>
     <string name="log_title">PocketLinux 日志</string>
     <string name="old_about">此设备运行 Android %1$s。PocketLinux 需要运行 Android 10 或更高版本的 ARM64 设备。</string>
+    <string name="laptop">Linux 笔记本电脑</string>
+    <string name="laptop_help">请仅连接可信设备。电脑将能够查看和控制 Debian。使用 USB 时，请先在电脑上启动客户端。使用 ADB 时，请先授权电脑，在此选择 ADB，然后启动客户端。USB 调试会向电脑授予更多 Android 权限。</string>
+    <string name="laptop_adb">ADB</string>
+    <string name="laptop_usb">USB</string>
+    <string name="laptop_wait">正在等待 PocketLinux Desktop…</string>
+    <string name="laptop_active">Debian 已连接到 Linux。请求的分辨率为 %1$d × %2$d。按 Ctrl + Alt + G 释放输入。请保持应用在前台。</string>
+    <string name="laptop_stop">断开连接</string>
+    <string name="laptop_no_usb">请先在电脑上以 USB 模式启动客户端，然后重试。</string>
+    <string name="laptop_lost">与笔记本电脑的连接已断开。</string>
 </resources>

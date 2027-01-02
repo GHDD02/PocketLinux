@@ -116,6 +116,16 @@ final class Link {
     private Presenter presenter;
     private final Object imageLock = new Object();
 
+    private DesktopFrames remote;
+
+    void stream(DesktopFrames next) {
+        synchronized (imageLock) {
+            remote = next;
+            if (next != null && content && frame != null)
+                next.offer(frame.getWidth(), frame.getHeight(), shared, stride, damage, 0);
+        }
+    }
+
     void presentTo(Presenter next) {
         synchronized (imageLock) {
             presenter = next;
@@ -424,6 +434,8 @@ final class Link {
         }
         // Preserve the original content/desktop handshake on the CPU. Once it
         // has succeeded the native mapping goes straight to the display texture.
+        if (remote != null)
+            remote.offer(target.getWidth(), target.getHeight(), shared, stride, damage, count / 4);
         if (content && presenter != null && presenter.offer(target, shared, stride, damage, count)) return;
         synchronized (target) {
             for (int i = 0; i < count; i += 4) {
