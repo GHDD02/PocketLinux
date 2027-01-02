@@ -12,6 +12,25 @@
 - Give standalone Debian sessions a clean login environment and build the native Linux ARM64 runner as a static PIE.
 - Test Java installer recovery, ELF layout, static and dynamic glibc programs, and offline APT install, upgrade and removal on the published ARM64 filesystem.
 
+## Plasma 0.6.0 RC5 Lab
+
+[Release and signed test APK](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc5-lab) · [Changes since RC4](https://github.com/GHDD02/PocketLinux/compare/plasma-0.6.0-rc4...plasma-0.6.0-rc5-lab)
+
+- Launch individual applications through Mesa virpipe and the on-demand Android GLES server with `pocket-gpu PROGRAM`. Use `pocket-gpu --check` to validate the renderer without launching a program. Keep KWin and Firefox on the existing software path.
+- Compare 131,072 shader output pixels. On a timeout, mismatch or known software renderer, preserve the normal launch environment. Never retry a program that already started.
+- Work around red and blue channel inversion on XR30 by requesting eight-bit channels for VirGL clients. Verify colors and motion in an actual Wayland window.
+- Add a Russian and English graphics report under Display. Check eight 720p frames each for AVC, HEVC, VP9 and AV1, and report how Android classifies the selected MediaCodec decoder.
+- Play a local file from Dolphin with the Android video player and return to KDE with Back. Handle the first installation even if the Android activity already had focus before KDE appeared.
+- Reuse the Plasma RC1 image, app ID and test signing identity. Back up files before upgrading. Android can block downgrades and uninstalling removes the private Debian filesystem.
+
+## Earlier desktop previews
+
+- [Plasma RC4](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc4) added OpenGL ES 3 presentation, partial texture updates and a fallback for software drivers.
+- [Plasma RC3](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc3) improved background frame pacing, session readiness and damage handling.
+- [Plasma RC2](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc2) added native display sizing and automatic Android keyboard activation in compatible Wayland clients.
+- [Plasma RC1](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc1) introduced the ARM64 Debian 13 image with Plasma 6.3.6, Firefox ESR and LibreOffice.
+- [Xfce RC2](https://github.com/GHDD02/PocketLinux/releases/tag/xfce-0.5.0-rc2) provides the separate Xfce edition with its own image and application ID.
+
 ## v0.4.0 — Stage 4 (Hardware Vulkan GPU Bridge + Mesa Zink)
 
 - Added multi-client `--listen <unix_sock_path>` mode (`SOCK_SEQPACKET` + per-client `SCM_RIGHTS` `memfd` ring) to `driver/vulkan/main.cpp` (`libpntvk.so`) and lowered its Android NDK target from API 33 to API 29 (`Android 10–16+`).

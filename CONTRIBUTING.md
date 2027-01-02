@@ -22,7 +22,7 @@ Use English for code comments and project documentation. Add Android strings in 
 
 ## Building and testing
 
-Follow the [build instructions](README.md#build-and-test). Include a regression test when possible. Distinguish Linux host results, Android device results and checks performed using test doubles. The ARM64 workflow uses the published Debian image for package and desktop tests. Development pushes and manual runs also exercise the Debian HTTPS mirror. The APK build workflow runs the host suites and packages the Android binaries.
+Follow the [build instructions](README.en.md#build-and-test). Include a regression test when possible. Distinguish Linux host results, Android device results and checks performed using test doubles. The ARM64 workflow uses the published Debian image for package and desktop tests. Development pushes and manual runs also exercise the Debian HTTPS mirror. The APK build workflow runs the host suites and packages the Android binaries.
 
 By contributing you agree that your work is under the project's license, [GPL-3.0](LICENSE).
 
