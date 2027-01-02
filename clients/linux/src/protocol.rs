@@ -1,5 +1,5 @@
 //! PLX1. Network byte order for headers, little-endian BGRX for pixel data.
-use flate2::bufread::ZlibDecoder;
+use flate2::{Decompress, FlushDecompress, Status};
 use std::io::{self, Read, Write};
 
 pub const MAGIC: i32 = 0x504c5831;
@@ -79,9 +79,12 @@ pub fn next(input: &mut dyn Read, current: (u32, u32)) -> io::Result<Option<Upda
     let mut data = vec![0; n as usize];
     input.read_exact(&mut data)?;
     let mut pixels = vec![0; len as usize];
-    let mut decoder = ZlibDecoder::new(&data[..]);
-    decoder.read_exact(&mut pixels)?;
-    if decoder.read(&mut [0u8; 1])? != 0 || decoder.total_in() != n as u64 {
+    let mut decoder = Decompress::new(true);
+    let status = decoder.decompress(&data, &mut pixels, FlushDecompress::Finish)?;
+    if status != Status::StreamEnd
+        || decoder.total_out() != len as u64
+        || decoder.total_in() != n as u64
+    {
         return Err(bad());
     }
     Ok(Some(Update {
@@ -130,6 +133,16 @@ mod tests {
         }
         for len in [0, 3, 5, 8192] {
             assert!(next(&mut &message([1, 1, 0, 0, 1, 1], &vec![0; len])[..], (0, 0)).is_err());
+        }
+    }
+    #[test]
+    fn rejects_missing_or_extra_zlib_bytes() {
+        let good = message([1, 1, 0, 0, 1, 1], &[0; 4]);
+        for len in [good.len() - 1, good.len() + 1] {
+            let mut bad = good.clone();
+            bad.resize(len, 0);
+            bad[28..32].copy_from_slice(&((len - 32) as u32).to_be_bytes());
+            assert!(next(&mut &bad[..], (0, 0)).is_err());
         }
     }
     #[test]

@@ -118,10 +118,27 @@ jobs:
         if: contains(github.event.head_commit.message, '[plasma-desktop]')
         run: |
           sudo apt-get install -y --no-install-recommends libusb-1.0-0-dev libsdl2-dev xvfb xauth xdotool openbox imagemagick
-          cd clients/linux
-          cargo fmt --check
-          cargo test --locked
-          cargo build --release --locked
+          cargo fmt --manifest-path clients/linux/Cargo.toml --check
+          # Build against Debian 12 so the executable also runs on older glibc.
+          docker run --rm -v "$PWD/clients/linux:/client" -w /client rust:1.85.1-bookworm bash -ec '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends libusb-1.0-0-dev libsdl2-dev
+            cargo test --locked
+            cargo build --release --locked'
+          viewer=clients/linux/target/release/pocketlinux-desktop
+          timeout 45 xvfb-run -a -s '-screen 0 1280x720x24' bash -ec '
+            openbox >/dev/null 2>&1 &
+            sleep 1
+            python3 tests/plasma/viewer.py "$1"' -- "$viewer"
+          sha256sum "$viewer"
+      - name: Save the desktop client tested on this runner
+        if: contains(github.event.head_commit.message, '[plasma-desktop]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketlinux-desktop-linux-x86_64
+          path: clients/linux/target/release/pocketlinux-desktop
+          if-no-files-found: error
+          retention-days: 7
       - name: Test Android service and desktop
         env:
           PLX_LAPTOP_TEST: ${{ contains(github.event.head_commit.message, '[plasma-desktop]') }}

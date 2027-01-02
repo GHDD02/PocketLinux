@@ -176,6 +176,7 @@ fn find(selector: Option<&str>) -> Result<Phone, String> {
     Err("Phone did not return in USB accessory mode.".into())
 }
 
+const USB_CHUNK: usize = 16384;
 struct Receiver {
     handle: Arc<Handle>,
     endpoint: u8,
@@ -183,6 +184,10 @@ struct Receiver {
 }
 impl Read for Receiver {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        // BufReader bypasses its own buffer for large reads. Keep bulk transfers
+        // aligned even when the remaining compressed payload has an odd length.
+        let len = buf.len().min(USB_CHUNK);
+        let buf = &mut buf[..len];
         let until = Instant::now() + Duration::from_secs(if self.first { 90 } else { 12 });
         loop {
             if Instant::now() >= until {
@@ -245,7 +250,7 @@ pub fn usb(selector: Option<&str>) -> Result<Connection, String> {
         first: true,
     };
     Ok(Connection {
-        reader: Box::new(io::BufReader::with_capacity(16384, receiver)),
+        reader: Box::new(io::BufReader::with_capacity(USB_CHUNK, receiver)),
         writer: Box::new(Sender {
             handle,
             endpoint: tx,

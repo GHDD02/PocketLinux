@@ -113,7 +113,9 @@ fn start() -> Result<(), String> {
     canvas.present();
     let mut events = sdl.event_pump()?;
     let mut input = Input::default();
-    input.grab(canvas.window_mut(), true);
+    // SDL can queue Hidden/FocusLost while switching from its initial window
+    // to fullscreen. Drain those events before grabbing input on the first frame.
+    let mut initial_capture = true;
     video.text_input().start();
     let (w, h) = request(canvas.output_size()?);
     println!("Desktop {w}x{h} on display {display}. Ctrl+Alt+G releases input.");
@@ -129,6 +131,9 @@ fn start() -> Result<(), String> {
             let mut dirty = false;
             for ev in events.poll_iter() {
                 dirty |= matches!(ev, Event::Window { .. });
+                if matches!(ev, Event::KeyDown { .. }) {
+                    initial_capture = false;
+                }
                 if !input.handle(ev, canvas.window_mut(), size, out)? {
                     return Ok(());
                 }
@@ -164,6 +169,12 @@ fn start() -> Result<(), String> {
             }
             if dirty {
                 if let Some(t) = texture.as_ref() {
+                    if initial_capture {
+                        initial_capture = false;
+                        if canvas.window().has_input_focus() {
+                            input.grab(canvas.window_mut(), true);
+                        }
+                    }
                     canvas.clear();
                     canvas.copy(t, None, fit(canvas.output_size()?, size))?;
                     canvas.present();

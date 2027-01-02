@@ -49,6 +49,21 @@ for edge in [(0,0,10,720),(1270,0,1280,720),(0,0,1280,10),(0,710,1280,720)]:
 assert max(ImageStat.Stat(image).stddev) > 25
 PY
 echo PLASMA_LAPTOP_FULLSCREEN_PASS
+xdotool mousemove 560 300 click 3
+sleep 2
+capture menu
+/usr/bin/python3 - "$work" <<'PYTHON'
+import sys
+from pathlib import Path
+from PIL import Image, ImageChops
+def desktop(name):
+    return Image.open(Path(sys.argv[1], 'laptop-'+name+'.png')).convert('RGB').crop((0,60,1280,640))
+diff = ImageChops.difference(desktop('kde'), desktop('menu')).convert('L')
+assert sum(diff.histogram()[25:]) > 3000, 'No visible response to the first right click'
+PYTHON
+xdotool key Escape
+sleep .5
+echo PLASMA_LAPTOP_MOUSE_PASS
 xdotool key ctrl+alt+g
 sleep 1
 geometry
@@ -60,10 +75,10 @@ full
 echo PLASMA_LAPTOP_RELEASE_PASS
 guest touch files/rootfs/tmp/test-dock files/rootfs/tmp/show-files files/rootfs/tmp/show-term
 for i in {1..25}; do
-    if guest test -f files/rootfs/tmp/term-ready; then break; fi
+    if guest ls files/rootfs/tmp/term-ready >/dev/null 2>&1; then break; fi
     sleep 1
 done
-guest test -f files/rootfs/tmp/term-ready
+guest ls files/rootfs/tmp/term-ready >/dev/null 2>&1
 sleep 3
 xdotool mousemove 640 360 click 1
 xdotool type --delay 85 'touch /tmp/laptop-ok'
@@ -77,6 +92,6 @@ wait "$viewer"
 viewer=
 sleep 3
 if adb forward --list | grep -q pocketlinux.desktop.v1; then exit 1; fi
-guest test -e files/rootfs/run/pocket/plasma/session-ready
+guest ls files/rootfs/run/pocket/plasma/session-ready
 adb shell dumpsys activity services "$id" | grep 'isForeground=true'
 echo PLASMA_LAPTOP_DISCONNECT_PASS
