@@ -2,26 +2,54 @@
 
 **Debian 13 с KDE Plasma на смартфоне Android.** Открывайте документы в LibreOffice, работайте в Konsole, устанавливайте пакеты через APT и пользуйтесь настольным Firefox ESR. Программы и файлы остаются на телефоне. Root-доступ к Android не нужен.
 
-[**Скачать Plasma RC5 Lab для ARM64**](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc5-lab/PocketLinux-Plasma-arm64.apk) · [Что изменилось](#что-изменилось-в-rc5-lab) · [Релизы](#релизы) · [English](README.en.md)
+[**Скачать APK для Android ARM64**](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc6-lab/PocketLinux-Plasma-arm64.apk) · [**Клиент для Linux x86_64**](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc6-lab/PocketLinux-Desktop-linux-x86_64.tar.gz) · [Как подключить ноутбук](#как-подключить-ноутбук) · [Релизы](#релизы) · [English](README.en.md)
 
-[![Рабочий стол Debian 13 с панелью KDE Plasma и доком PocketLinux](docs/plasma/arm64/desktop.png)](docs/plasma/arm64/desktop.png)
+[![KDE Plasma из Android на экране Linux](docs/plasma/rc6/laptop-kde.png)](docs/plasma/rc6/laptop-kde.png)
 
-**Текущая версия Plasma — 0.6.0 RC5 Lab.** Это предварительная сборка для проверки графики и видео. В ней сохранены настройки рабочего стола RC4. Если вы уже работаете в RC4 и не планируете испытывать новые функции, можно остаться на ней. Метка GitHub **Latest** относится к отдельной редакции Labwc.
+**Plasma 0.6.0 RC6 Lab и PocketLinux Desktop 0.1** позволяют продолжить работу на ноутбуке. Подключите телефон по USB, и на экране компьютера откроется тот же рабочий стол. При отключении открытые окна останутся на телефоне. Клиент для ноутбука написан на Rust. Для работы только на смартфоне достаточно APK. Это предварительная сборка. Метка GitHub **Latest** относится к отдельной редакции Labwc.
 
 ## Установка и обновление
 
 Понадобятся смартфон ARM64 с 64-битной системой Android 10 или новее, минимум 6 ГБ свободного места во внутренней памяти и интернет для первой установки.
 
-1. Установите [APK PocketLinux Plasma](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc5-lab/PocketLinux-Plasma-arm64.apk) размером около 3,5 МБ.
+1. Установите [APK PocketLinux Plasma](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc6-lab/PocketLinux-Plasma-arm64.apk) размером около 3,5 МБ.
 2. Откройте приложение и нажмите **«Установить Debian 13»**. Установщик сам скачает архив объёмом 1,18 ГБ, проверит размер и SHA-256, распакует систему и откроет KDE. Если связь оборвётся, продолжите загрузку в приложении.
 3. Откройте Dolphin, Firefox или Konsole из нижней панели. При следующем запуске приложение использует уже установленную систему.
 
-**При переходе с Plasma RC1–RC4** сохраните открытые документы, сделайте резервную копию важных файлов и установите RC5 Lab поверх предыдущей версии. Все пять сборок используют [один образ Debian](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc1). Повторная загрузка исправного образа не нужна.
+**При переходе с Plasma RC1–RC5** сохраните открытые документы, сделайте резервную копию важных файлов и установите RC6 Lab поверх предыдущей версии. Все шесть сборок используют [один образ Debian](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc1). Повторная загрузка исправного образа не нужна.
 
 > [!WARNING]
-> Удаление приложения стирает его домашнюю папку Debian. Android может запретить установку более старой версии поверх RC5. Сборки Plasma подписаны тестовым сертификатом. Редакции Plasma, Xfce и Labwc хранят данные раздельно.
+> Удаление приложения стирает его домашнюю папку Debian. Android может запретить установку более старой версии поверх RC6. Сборки Plasma подписаны тестовым сертификатом. Редакции Plasma, Xfce и Labwc хранят данные раздельно.
 
-## Что изменилось в RC5 Lab
+## Как подключить ноутбук
+
+1. Установите RC6 Lab на телефон и откройте KDE. На ноутбуке распакуйте [архив для Linux x86_64](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc6-lab/PocketLinux-Desktop-linux-x86_64.tar.gz). В Debian 12/13 для подключения по ADB понадобятся пакеты `libsdl2-2.0-0`, `libusb-1.0-0` и `adb`.
+2. Включите отладку по USB, подключите кабель с передачей данных и запустите `adb devices`. Подтвердите запрос только для своего ноутбука. После подтверждения повторите команду и проверьте статус `device`. Отладка даёт компьютеру дополнительные права в Android. Отключите её после работы.
+3. Откройте боковое меню приложения на телефоне и выберите **Ноутбук Linux → ADB**. В течение 90 секунд запустите `./pocketlinux-desktop --adb` из распакованной папки `PocketLinux-Desktop`. Оставьте приложение открытым.
+4. Для внешнего монитора подключите его к ноутбуку, включите **расширение рабочего стола** и добавьте `--display 1`. При дублировании экранов или совпадающих координатах двух экранов X11 отдельный выбор может не сработать. На Wayland выбор монитора и захват системных клавиш зависят от оконного менеджера.
+
+| Сочетание | Действие |
+| --- | --- |
+| **Ctrl+Alt+G** | Выйти в окно и вернуть ввод ноутбуку. Щелчок по изображению снова включает управление Debian. |
+| **Ctrl+Alt+Enter** | Переключить полноэкранный режим. |
+| **Ctrl+Alt+M** | Свернуть окно клиента. |
+| **Ctrl+Alt+D** | Отключить ноутбук. На телефоне ту же задачу выполняет кнопка «Отключить». |
+
+### Что изменилось в RC6 Lab
+
+**Экран.** Клиент выбирает полноэкранный режим без смены видеорежима Linux. При подключении он запрашивает у KDE размер окна в пикселях, вплоть до 1920×1200. На больших экранах изображение масштабируется. Если пропорции отличаются, остаются поля. Телефон передаёт только изображение Debian. Меню Android и уведомления остаются на телефоне.
+
+**Передача.** После первого кадра телефон объединяет изменения и передаёт обновлённый прямоугольник. Сжатие zlib без потерь выполняется в отдельном потоке. Клиент декодирует данные до загрузки текстуры в SDL2. Для неподвижного рабочего стола достаточно служебных сообщений. При быстром движении большого участка экрана возможны задержки. Передача звука, буфера обмена и файлов пока не реализована.
+
+**Управление.** Клавиатура и мышь передают события в тот же сеанс KDE. При потере фокуса клиент снимает захват и передаёт команду отпустить нажатые клавиши и кнопки. Если связь оборвалась, таймер на Android завершает подключение. После отключения приложение возвращает размер экрана телефона. Файлы и открытые программы остаются на нём.
+
+**Кабель.** Вариант через ADB проверяется в эмуляторе. Для режима без отладки реализован Android Open Accessory. Его ещё нужно проверить на физическом телефоне. Инструкция по обоим режимам и сборке из исходников есть в [руководстве клиента](clients/linux/README.md).
+
+| [Правый щелчок](docs/plasma/rc6/laptop-menu.png) | [После Ctrl+Alt+G](docs/plasma/rc6/laptop-window.png) | [Команда в Konsole](docs/plasma/rc6/laptop-terminal.png) |
+| --- | --- | --- |
+| ![Контекстное меню Plasma](docs/plasma/rc6/laptop-menu.png) | ![Клиент в окне Linux](docs/plasma/rc6/laptop-window.png) | ![Команда с клавиатуры ноутбука](docs/plasma/rc6/laptop-terminal.png) |
+
+## Графика и видео из RC5 Lab
 
 ### Графика отдельных программ
 
@@ -69,7 +97,7 @@ RC5 также исправляет запуск плеера сразу пос�
 
 ### Что ещё предстоит проверить
 
-В RC5 Lab нет встроенного сравнения производительности CPU и GPU, автоматического выбора драйвера по скорости или клиента для управления с ноутбука. Проверка цветов и декодирования показывает совместимость. Она не измеряет FPS рабочего стола и не подтверждает ускорение KWin.
+В RC6 Lab нет встроенного сравнения производительности CPU и GPU или автоматического выбора драйвера по скорости. Проверка цветов и декодирования показывает совместимость. Она не измеряет FPS рабочего стола и не подтверждает ускорение KWin.
 
 ## Работа с Debian
 
@@ -90,6 +118,10 @@ PocketLinux запускает программы ARM64 из Debian 13 Trixie н
 
 ## Что проверено
 
+[Тест RC6 с эмулятором Android и экраном Linux](https://github.com/GHDD02/PocketLinux/actions/runs/53297884971) проверяет переход с 2340×1080 на 1280×720, отклик на правую кнопку мыши, выход в окно 960×540, возврат на весь экран, ввод команды в Konsole и отключение. Тест проверяет появление файла внутри Debian и удаление перенаправления ADB. [Отдельная проверка ARM64](https://github.com/GHDD02/PocketLinux/actions/runs/53298245647) использует подписанный APK и образ из релиза. На ARM64 Firefox выполнил запросы на DuckDuckGo, Yahoo, Wikipedia, Debian Manpages и docs.python.org.
+
+В отдельном тесте с заданными цветами и координатами мыши клиент занял второй виртуальный монитор X11 в разрешениях 1920×1080 и 3840×2160. На 4K он получил 1920×1080 и правильно пересчитал координаты. В Weston проверены вывод тестового кадра через Wayland, передача текста и отключение. Эти проверки не измеряют скорость USB на физическом смартфоне.
+
 | Проверка | Результат |
 | --- | --- |
 | [Экран настроек Android 16](https://github.com/GHDD02/PocketLinux/actions/runs/52804979628) | Открытие русскоязычного меню, проверка VirGL и 32 из 32 кадров четырёх кодеков. |
@@ -101,7 +133,7 @@ PocketLinux запускает программы ARM64 из Debian 13 Trixie н
 
 ## Разработка
 
-Основная ветка — `main`. Для сборки RC5 Lab настройте Android SDK, NDK и ключ подписи по [английской инструкции](README.en.md#build-and-test). Понадобятся также Meson 1.7.2, Ninja, pkg-config и patch. [Скрипт VirGL](scripts/build_virgl.sh) проверяет контрольные суммы исходников libepoxy и virglrenderer.
+Основная ветка — `main`. Для сборки RC6 Lab настройте Android SDK, NDK и ключ подписи по [английской инструкции](README.en.md#build-and-test). Понадобятся также Meson 1.7.2, Ninja, pkg-config и patch. [Скрипт VirGL](scripts/build_virgl.sh) проверяет контрольные суммы исходников libepoxy и virglrenderer.
 
 ```bash
 PLX_GRAPHICS_LAB=true POCKETLINUX_APP_ID=com.pocketlinux.app.plasma ./scripts/build_apk.sh
@@ -116,7 +148,8 @@ PLX_GRAPHICS_LAB=true POCKETLINUX_APP_ID=com.pocketlinux.app.plasma ./scripts/bu
 
 | Версия | Основные изменения | Загрузка |
 | --- | --- | --- |
-| **[Plasma 0.6.0 RC5 Lab](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc5-lab)** | Последняя сборка Plasma. VirGL для отдельных программ, проверка кодеков, плеер Android и исправление цветов. | **[APK ARM64](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc5-lab/PocketLinux-Plasma-arm64.apk)** · [SHA-256](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc5-lab/PocketLinux-Plasma-arm64.apk.sha256) |
+| **[Plasma 0.6.0 RC6 Lab](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc6-lab)** | Полноэкранный клиент на Rust, ввод с ноутбука и возврат в KDE на телефоне. | **[APK ARM64](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc6-lab/PocketLinux-Plasma-arm64.apk)** · **[Linux x86_64](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc6-lab/PocketLinux-Desktop-linux-x86_64.tar.gz)** · [SHA-256](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc6-lab/SHA256SUMS) |
+| **[Plasma 0.6.0 RC5 Lab](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc5-lab)** | VirGL для отдельных программ, проверка кодеков, плеер Android и исправление цветов. | **[APK ARM64](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc5-lab/PocketLinux-Plasma-arm64.apk)** · [SHA-256](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc5-lab/PocketLinux-Plasma-arm64.apk.sha256) |
 | [Plasma RC4](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc4) | Вывод через OpenGL ES 3 и проверка точности изображения. | [APK ARM64](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc4/PocketLinux-Plasma-arm64.apk) |
 | [Plasma RC3](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc3) | Стабильность сеанса, обновление областей экрана и возврат из фона. | [APK ARM64](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc3/PocketLinux-Plasma-arm64.apk) |
 | [Plasma RC2](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc2) | Родное разрешение и клавиатура Android. | [APK ARM64](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc2/PocketLinux-Plasma-arm64.apk) |
@@ -124,4 +157,4 @@ PLX_GRAPHICS_LAB=true POCKETLINUX_APP_ID=com.pocketlinux.app.plasma ./scripts/bu
 | [Xfce 0.5.0 RC2](https://github.com/GHDD02/PocketLinux/releases/tag/xfce-0.5.0-rc2) | Альтернативный рабочий стол Xfce и Firefox ESR. | [APK ARM64](https://github.com/GHDD02/PocketLinux/releases/download/xfce-0.5.0-rc2/PocketLinux-Xfce-arm64.apk) |
 | [Labwc v0.4.0](https://github.com/GHDD02/PocketLinux/releases/tag/v0.4.0) | Отдельная редакция Labwc, отмеченная GitHub как Latest. | [APK ARM64](https://github.com/GHDD02/PocketLinux/releases/download/v0.4.0/PocketLinux.apk) |
 
-[Все релизы PocketLinux](https://github.com/GHDD02/PocketLinux/releases) · [Скачать последнюю Plasma RC5 Lab](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc5-lab/PocketLinux-Plasma-arm64.apk)
+[Все релизы PocketLinux](https://github.com/GHDD02/PocketLinux/releases) · [Скачать Plasma RC6 Lab](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc6-lab/PocketLinux-Plasma-arm64.apk) · [Скачать клиент Linux](https://github.com/GHDD02/PocketLinux/releases/download/plasma-0.6.0-rc6-lab/PocketLinux-Desktop-linux-x86_64.tar.gz)

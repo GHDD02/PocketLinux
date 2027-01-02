@@ -12,6 +12,15 @@
 - Give standalone Debian sessions a clean login environment and build the native Linux ARM64 runner as a static PIE.
 - Test Java installer recovery, ELF layout, static and dynamic glibc programs, and offline APT install, upgrade and removal on the published ARM64 filesystem.
 
+## Plasma 0.6.0 RC6 Lab and Linux Desktop 0.1
+
+[Android and Linux downloads](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc6-lab) · [Changes since RC5](https://github.com/GHDD02/PocketLinux/compare/plasma-0.6.0-rc5-lab...plasma-0.6.0-rc6-lab)
+
+- Add a Rust client with fullscreen, windowed mode, monitor selection and keyboard and mouse controls for the running Plasma session.
+- Add an explicit foreground session on Android, with an ADB forward or experimental Android Open Accessory transport. The bridge shares Debian pixels only and releases held inputs at disconnect.
+- Send lossless updates from the Wayland buffer, resize at connection and restore phone dimensions when the session ends. Keep the RC5 application ID, test signer and existing Debian image.
+- Exercise full frames, damage, color order, mouse coordinates, keyboard input, connection loss and the X11 viewer against the Android emulator.
+
 ## Plasma 0.6.0 RC5 Lab
 
 [Release and signed test APK](https://github.com/GHDD02/PocketLinux/releases/tag/plasma-0.6.0-rc5-lab) · [Changes since RC4](https://github.com/GHDD02/PocketLinux/compare/plasma-0.6.0-rc4...plasma-0.6.0-rc5-lab)
