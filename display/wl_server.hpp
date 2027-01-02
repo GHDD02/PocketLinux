@@ -26,7 +26,7 @@ public:
     void fill_poll_fds(std::vector<int>& fds) const;
     bool handle_fd(int fd);
 
-    void on_resize(int w, int h);
+    void on_resize(int w, int h, double scale);
     void on_pointer(int x, int y, int buttons, bool has_rel, int dx, int dy);
     void on_wheel(bool vertical, int delta);
     void on_key(int vk, bool down);
@@ -175,7 +175,7 @@ private:
     std::string sock_path_;
     int listen_fd_ = -1;
     // Android pixels per logical unit of KWin's nested output.
-    const double scale_;
+    double scale_;
     int width_ = 1280;
     int height_ = 720;
     int dpi_ = 160;

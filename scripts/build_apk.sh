@@ -72,7 +72,7 @@ elif [[ "$ID" == com.pocketlinux.app.xfce || "$ID" == com.pocketlinux.app.plasma
     "$ROOT/scripts/desktop_assets.sh" "$OUT/apk/assets/xfce" "$ABI" --background-only
   fi
   if [[ "$lab" == true && "$profile" == plasma ]]; then
-    sed -i 's/versionCode="10"/versionCode="12"/;s/versionName="0.6.0-rc4"/versionName="0.6.0-rc6-lab"/' "$OUT/AndroidManifest.xml"
+    sed -i 's/versionCode="10"/versionCode="13"/;s/versionName="0.6.0-rc4"/versionName="0.6.0-rc7-lab"/' "$OUT/AndroidManifest.xml"
   fi
   printf '%s\n' "$sha" "$bytes" "$url" > "$OUT/apk/assets/$profile.sha256"
   sed -i "s|android:label=\"@string/app_name\"|android:label=\"PocketLinux ${profile^}\"|;s|@drawable/ic_launcher|@drawable/ic_$profile|;s|@style/App\"|@style/Xfce\"|" "$OUT/AndroidManifest.xml"

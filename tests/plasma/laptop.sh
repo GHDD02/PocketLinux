@@ -38,6 +38,23 @@ geometry() { xdotool getwindowgeometry --shell "$win" | grep -E '^(WIDTH|HEIGHT)
 full() { geometry | grep -qx WIDTH=1280 && geometry | grep -qx HEIGHT=720; }
 geometry
 full
+check_output() {
+    guest touch "files/rootfs/tmp/check-$1"
+    for i in {1..20}; do
+        if guest ls "files/rootfs/tmp/$1-scale.json" >/dev/null 2>&1; then break; fi
+        sleep .5
+    done
+    guest cat "files/rootfs/tmp/$1-scale.json" > "$work/$1.json"
+    /usr/bin/python3 - "$work/$1.json" "$2" <<'PYTHON'
+import json,sys
+outputs = json.load(open(sys.argv[1]))['outputs']
+output = next(o for o in outputs if o['name'] == 'WL-0')
+print('KWIN_OUTPUT', sys.argv[1], output['scale'], output.get('size'), flush=True)
+assert abs(output['scale']-float(sys.argv[2])) < .01, output
+PYTHON
+}
+check_output phone 2
+check_output laptop 1
 capture kde
 /usr/bin/python3 - "$work/laptop-kde.png" <<'PY'
 import sys
@@ -94,4 +111,5 @@ sleep 3
 if adb forward --list | grep -q pocketlinux.desktop.v1; then exit 1; fi
 guest ls files/rootfs/run/pocket/plasma/session-ready
 adb shell dumpsys activity services "$id" | grep 'isForeground=true'
+check_output restored 2
 echo PLASMA_LAPTOP_DISCONNECT_PASS

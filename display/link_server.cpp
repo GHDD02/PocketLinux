@@ -332,10 +332,11 @@ void LinkServer::process_line(const std::string& line) {
     char cmd = line[0];
     switch (cmd) {
         case 'z': {
-            int w = 0, h = 0;
-            if (sscanf(line.c_str() + 1, "%d %d", &w, &h) == 2 &&
-                ((w > 0 && h > 0) || (w == 0 && h == 0))) {
-                if (cb_.on_resize) cb_.on_resize(w, h);
+            int w = 0, h = 0, units = 0;
+            if (sscanf(line.c_str() + 1, "%d %d %d", &w, &h, &units) >= 2 &&
+                ((w > 0 && h > 0) || (w == 0 && h == 0)) &&
+                (units == 0 || (units >= 120 && units <= 420))) {
+                if (cb_.on_resize) cb_.on_resize(w, h, units);
             }
             break;
         }

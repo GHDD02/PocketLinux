@@ -9,6 +9,8 @@ import android.system.Os;
 import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -164,18 +166,54 @@ final class Link {
         new Thread(this::run, "pocketlinux-link").start();
     }
 
-    /** The display has another size now; 0, 0 when nobody sees it. */
+    // KScreen runs inside the existing session bus. Serialize scale changes, but
+    // never make the UI, video or keyboard wait for a KWin round trip.
+    private static final ExecutorService scaling = Executors.newSingleThreadExecutor();
+    private int wantedScale, appliedScale, generation;
+    private String scaleSocket;
+    private boolean changing;
+
     void size(int w, int h) {
-        synchronized (this) {
-            if (w == width && h == height) return;
-            width = w;
-            height = h;
+        size(w, h, 0, null);
+    }
+
+    synchronized void size(int w, int h, int units, String path) {
+        if (w == width && h == height && units == wantedScale) return;
+        width = w;
+        height = h;
+        if (units == wantedScale) {
+            if (!changing) send(hello());
+            return;
         }
-        send(hello());
+        wantedScale = units;
+        if (path != null) scaleSocket = path;
+        changing = true;
+        int ticket = ++generation;
+        scaling.execute(() -> {
+            synchronized (this) {
+                if (!open || generation != ticket) return;
+            }
+            int result = -1;
+            try (LocalSocket peer = new LocalSocket()) {
+                peer.connect(new LocalSocketAddress(scaleSocket, LocalSocketAddress.Namespace.FILESYSTEM));
+                peer.setSoTimeout(17000);
+                new DataOutputStream(peer.getOutputStream()).writeInt(units);
+                result = new DataInputStream(peer.getInputStream()).readInt();
+            } catch (IOException e) {
+                Log.w(Kernel.TAG, "Cannot change nested Plasma scale", e);
+            }
+            synchronized (this) {
+                if (!open || generation != ticket) return;
+                if (result >= 120 && result <= 420) appliedScale = result;
+                changing = false;
+                send(hello());
+            }
+        });
     }
 
     private synchronized String hello() {
-        return (window == 0 ? "z " : "v " + window + " ") + width + " " + height;
+        return (window == 0 ? "z " : "v " + window + " ") + width + " " + height
+                + (window == 0 && appliedScale != 0 ? " " + appliedScale : "");
     }
 
     /** Debian was shut down, and said so. */

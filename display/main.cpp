@@ -411,7 +411,9 @@ int main(int argc, char** argv) {
     std::string ctrl_sock = root + "/run/pocket/control.sock";
 
     plx_disp::LinkCallbacks cb;
-    cb.on_resize = [&](int w, int h) { wl.on_resize(w, h); };
+    cb.on_resize = [&](int w, int h, int units) {
+        wl.on_resize(w, h, plasma && units ? units / 120.0 : scale);
+    };
     cb.on_pointer = [&](int x, int y, int b, bool rel, int dx, int dy) { wl.on_pointer(x, y, b, rel, dx, dy); };
     cb.on_wheel = [&](bool v, int d) { wl.on_wheel(v, d); };
     cb.on_key = [&](int vk, bool down) { wl.on_key(vk, down); };

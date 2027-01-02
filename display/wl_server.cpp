@@ -1004,7 +1004,10 @@ void WlServer::dispatch_request(Client& c, uint32_t obj_id, uint16_t opcode, con
     }
 }
 
-void WlServer::on_resize(int w, int h) {
+void WlServer::on_resize(int w, int h, double scale) {
+    // Match KWin's confirmed logical size, pointer mapping and damage rounding.
+    const bool rescaled = scale_ != scale;
+    scale_ = scale;
     // Android sends z 0 0 from onStop. Keep the Wayland output alive and
     // release buffers normally so the guest can keep working in the background.
     if (w == 0 && h == 0) {
@@ -1016,7 +1019,7 @@ void WlServer::on_resize(int w, int h) {
     h = std::min(h, 4096);
     const bool restoring = hidden_;
     hidden_ = false;
-    if ((w == width_ && h == height_) || !link_.ensure_fb(w, h)) {
+    if ((!rescaled && w == width_ && h == height_) || !link_.ensure_fb(w, h)) {
         // Even a static final frame committed while hidden must become visible.
         if (restoring && first_frame_presented_) link_.send_snapshot();
         return;

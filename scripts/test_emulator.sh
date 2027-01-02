@@ -85,7 +85,7 @@ fi
 
 if [[ "$profile" != labwc ]]; then
   id="com.pocketlinux.app.$profile"
-  docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive -e PROFILE="$profile" -e PLX_GEARS_TEST \
+  docker run --name plx-test-image -e DEBIAN_FRONTEND=noninteractive -e PROFILE="$profile" -e PLX_GEARS_TEST -e PLX_LAPTOP_TEST \
     -v "$PWD/desktop/$profile:/profile:ro" -v "$PWD/tests:/test:ro" debian:trixie-slim \
     sh -ec 'apt-get update -qq
       xargs apt-get install -y --no-install-recommends < /profile/packages
@@ -99,6 +99,7 @@ if [[ "$profile" != labwc ]]; then
         cp /test/xfce/browser.html /tmp/
       fi
       cp /test/$PROFILE/probe /tmp/
+      if [ "$PLX_LAPTOP_TEST" = true ]; then touch /tmp/test-laptop; fi
       if [ "$PROFILE" = plasma ]; then cp /test/plasma/scroll.py /tmp/; fi
       rm -f /etc/machine-id
       apt-get clean' > "$work/packages.log"

@@ -11,7 +11,7 @@
 namespace plx_disp {
 
 struct LinkCallbacks {
-    std::function<void(int w, int h)> on_resize;
+    std::function<void(int w, int h, int units)> on_resize;
     std::function<void(int x, int y, int buttons, bool has_rel, int dx, int dy)> on_pointer;
     std::function<void(bool vertical, int delta)> on_wheel;
     std::function<void(int vk, bool down)> on_key;

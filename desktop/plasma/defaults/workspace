@@ -9,6 +9,7 @@ if [ -n "${POCKETLINUX_SCALE:-}" ]; then
         echo '[plasma] could not set the KWin output scale' >&2
 fi
 echo "[plasma] KWin started"
+/usr/bin/python3 -IS /run/pocket/plasma/scale.py &
 xdg-user-dirs-update
 kded6 &
 if [ ! -s "$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc" ]; then

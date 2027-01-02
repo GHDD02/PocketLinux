@@ -44,7 +44,7 @@ final class Laptop {
     private volatile boolean closed;
     private Closeable connection;
     private BroadcastReceiver permission;
-    private int width, height, x, y, buttons;
+    private int width, height, scale, x, y, buttons;
 
     Laptop(MainActivity owner, Link link) {
         this.owner = owner;
@@ -169,11 +169,9 @@ final class Laptop {
             throw new IOException("size");
         ui.post(() -> {
             if (closed || owner.link() != link) return;
-            width = w;
-            height = h;
-            dialog.setMessage(owner.getString(R.string.laptop_active, w, h));
             link.stream(frames);
-            owner.onSize();
+            // A legacy viewer has no scale message. Use a desktop default.
+            ui.postDelayed(() -> { if (width == 0) configure(w, h, 120); }, 200);
             link.focus();
         });
         new Thread(() -> {
@@ -198,10 +196,26 @@ final class Laptop {
         }
     }
 
+    private void configure(int w, int h, int units) {
+        if (closed || owner.link() != link) return;
+        if (w == width && h == height && scale == units) return;
+        width = w;
+        height = h;
+        scale = units;
+        dialog.setMessage(owner.getString(R.string.laptop_active, w, h));
+        owner.onSize();
+    }
+
     private synchronized void event(int kind, int a, int b, int c) throws IOException {
         if (closed) return;
         switch (kind) {
-            case 0: break;
+            case 0: // PLX1 keepalive, optionally carrying a new output and scale in 120ths
+                if (a == 0 && b == 0 && c == 0) break;
+                if (a < 640 || b < 400 || a > 4096 || b > 4096 ||
+                        a*b > DesktopFrames.MAX_PIXELS || c < 120 || c > 420)
+                    throw new IOException("invalid output");
+                ui.post(() -> configure(a,b,c));
+                break;
             case 1:
                 if (a < 0 || a >= 4096 || b < 0 || b >= 4096 || (c & ~7) != 0)
                     throw new IOException("pointer");
@@ -235,7 +249,8 @@ final class Laptop {
 
     boolean overrideSize() {
         if (closed || width == 0) return false;
-        link.size(width,height);
+        link.size(width, height, scale,
+                owner.session.kernel.root() + "/run/pocket/plasma/scale.sock");
         return true;
     }
 
